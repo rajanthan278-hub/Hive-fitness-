@@ -98,6 +98,74 @@ export const POLICY_VERSIONS = {
   rulesVersion: '2026.1',
 };
 
+export interface RegistrationPolicySection {
+  id: 'rules' | 'privacy' | 'misconduct' | 'refund';
+  title: string;
+  pointCountLabel: string;
+  points: string[];
+}
+
+export const REGISTRATION_POLICY_SECTIONS: RegistrationPolicySection[] = [
+  {
+    id: 'rules',
+    title: 'Gym Rules & Regulations',
+    pointCountLabel: '6 Points',
+    points: [
+      'Members must follow the official gym opening and closing timings.',
+      'Members must maintain discipline and respect gym staff and other members.',
+      'All gym equipment must be used safely and returned to its proper place after use.',
+      'Members must maintain personal hygiene and cleanliness.',
+      "Members must follow the fitness instructor's guidance during workout sessions.",
+      'Members must avoid disturbing other members during their workouts.',
+    ],
+  },
+  {
+    id: 'privacy',
+    title: 'Privacy Policy',
+    pointCountLabel: '5 Points',
+    points: [
+      'All client personal information must be kept confidential.',
+      'Medical information must only be accessible to authorized management.',
+      'Client contact details must not be shared with unauthorized persons.',
+      'Personal records must be securely stored and protected.',
+      'Client information must only be used for legitimate gym management purposes.',
+    ],
+  },
+  {
+    id: 'misconduct',
+    title: 'Wrong Activities & Misconduct Policy',
+    pointCountLabel: '8 Points',
+    points: [
+      'Any inappropriate behaviour inside the gym is strictly prohibited.',
+      'Harassment, threats or abusive language towards members or staff are not allowed.',
+      "Any personal relationship or outside activity that negatively affects the gym's reputation will be taken seriously.",
+      'Creating unnecessary conflicts or spreading false information about the gym is prohibited.',
+      'Misconduct complaints will be reviewed by senior management.',
+      'Senior management has the authority to investigate reported incidents.',
+      'Appropriate disciplinary action may be taken based on the seriousness of the incident.',
+      'Serious violations may result in suspension or termination of gym membership, subject to applicable laws and fair review.',
+    ],
+  },
+  {
+    id: 'refund',
+    title: 'Refund & Cancellation Policy',
+    pointCountLabel: '5 Points',
+    points: [
+      'All membership payments are non-refundable, subject to applicable law.',
+      'No refund will be provided for unused membership days, except where required by law.',
+      'Cancellation of membership does not automatically qualify for a refund.',
+      'Membership transfers are not allowed without management approval.',
+      'All cancellation requests will be handled according to gym policies and applicable laws.',
+    ],
+  },
+];
+
+export const REGISTRATION_DECLARATION_TEXT =
+  'I confirm that I have read, understood and agree to all the above policies, rules and regulations. I understand that violations may result in appropriate disciplinary action by senior management.';
+
+export const REGISTRATION_TERMS_CHECKBOX_LABEL =
+  'I agree to all Terms & Conditions and Policies.';
+
 export type NotificationCategory =
   | 'MEMBERSHIP'
   | 'PAYMENTS'

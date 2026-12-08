@@ -437,11 +437,17 @@ memberRouter.post('/terms', (req, res) => {
         INSERT INTO terms_acceptance (member_id, accepted, accepted_at, terms_version, privacy_version, rules_version)
         VALUES (?, 1, ?, ?, ?, ?)
       `).run(memberId, now, POLICY_VERSIONS.termsVersion, POLICY_VERSIONS.privacyVersion, POLICY_VERSIONS.rulesVersion);
+    } else {
+      db.prepare(`
+        UPDATE terms_acceptance
+        SET accepted = 1, accepted_at = ?, terms_version = ?, privacy_version = ?, rules_version = ?
+        WHERE member_id = ?
+      `).run(now, POLICY_VERSIONS.termsVersion, POLICY_VERSIONS.privacyVersion, POLICY_VERSIONS.rulesVersion, memberId);
     }
 
     const memberRow = db.prepare('SELECT onboarding_step FROM member_accounts WHERE id = ?').get(memberId) as { onboarding_step: string };
-    if (memberRow.onboarding_step === 'TERMS' || memberRow.onboarding_step === 'MEDICAL') {
-      db.prepare("UPDATE member_accounts SET onboarding_step = 'PAYMENT', updated_at = ? WHERE id = ?").run(now, memberId);
+    if (memberRow.onboarding_step !== 'COMPLETE') {
+      db.prepare("UPDATE member_accounts SET onboarding_step = 'COMPLETE', updated_at = ? WHERE id = ?").run(now, memberId);
     }
 
     logActivity({
@@ -453,7 +459,7 @@ memberRouter.post('/terms', (req, res) => {
       relatedRecordId: req.authUser!.code,
     });
     db.exec('COMMIT');
-    res.json({ ok: true, acceptedAt: now });
+    res.json({ ok: true, acceptedAt: now, onboardingStep: 'COMPLETE' });
   } catch (err) {
     try {
       db.exec('ROLLBACK');

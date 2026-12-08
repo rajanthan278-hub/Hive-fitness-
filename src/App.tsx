@@ -54,13 +54,10 @@ export default function App() {
     );
   } else if (user) {
     if (user.role === 'MEMBER') {
-      if (user.onboardingStep && user.onboardingStep !== 'COMPLETE') {
+      if (user.onboardingStep === 'MEDICAL' || user.onboardingStep === 'TERMS') {
         content = (
           <MemberOnboarding
             user={user}
-            plans={bootstrap.plans}
-            paymentMethods={bootstrap.paymentMethods}
-            serverDate={bootstrap.serverDate}
             onComplete={refreshUserSession}
             onLogout={handleLogout}
           />

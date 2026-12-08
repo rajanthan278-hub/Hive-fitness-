@@ -1,46 +1,46 @@
 import { useState, type FormEvent } from 'react';
-import { Check, LogOut, ShieldCheck } from 'lucide-react';
-import { apiFetch, formatINR } from '../lib/api';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Dumbbell,
+  FileCheck2,
+  Lock,
+  LogOut,
+  RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
+} from 'lucide-react';
+import { apiFetch } from '../lib/api';
 import {
   MEDICAL_QUESTIONS,
-  MEMBER_DECLARATION_TEXT,
-  MEMBERSHIP_RULES,
-  PLAN_DURATION_OPTIONS,
-  TERMS_ACCEPTANCE_LABEL,
+  POLICY_VERSIONS,
+  REGISTRATION_DECLARATION_TEXT,
+  REGISTRATION_POLICY_SECTIONS,
+  REGISTRATION_TERMS_CHECKBOX_LABEL,
   type AuthUser,
   type MedicalAnswer,
-  type MembershipPlan,
-  type PaymentMethodConfig,
+  type RegistrationPolicySection,
 } from '../types/gym';
 
 interface MemberOnboardingProps {
   user: AuthUser;
-  plans: MembershipPlan[];
-  paymentMethods: PaymentMethodConfig[];
-  serverDate: string;
   onComplete: () => void;
   onLogout: () => void;
 }
 
 type AnswerMap = Record<string, { answer?: MedicalAnswer; details: string }>;
 
-function addDaysPreview(dateStr: string, days: number): string {
-  const d = new Date(dateStr + 'T00:00:00Z');
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
+const SECTION_ICONS: Record<RegistrationPolicySection['id'], typeof Dumbbell> = {
+  rules: Dumbbell,
+  privacy: Lock,
+  misconduct: ShieldAlert,
+  refund: RotateCcw,
+};
 
-export function MemberOnboarding({
-  user,
-  plans,
-  paymentMethods,
-  serverDate,
-  onComplete,
-  onLogout,
-}: MemberOnboardingProps) {
-  const initialStep =
-    user.onboardingStep === 'TERMS' ? 2 : user.onboardingStep === 'PAYMENT' ? 3 : 1;
-  const [step, setStep] = useState<1 | 2 | 3>(initialStep);
+export function MemberOnboarding({ user, onComplete, onLogout }: MemberOnboardingProps) {
+  const initialStep: 1 | 2 = user.onboardingStep === 'TERMS' ? 2 : 1;
+  const [step, setStep] = useState<1 | 2>(initialStep);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -49,14 +49,14 @@ export function MemberOnboarding({
   const [heightCm, setHeightCm] = useState('');
   const [startingWeightKg, setStartingWeightKg] = useState('');
 
-  // Step 2: Terms & Declaration
+  // Step 2: Expandable Policy Accordions + Mandatory Declaration Checkbox
+  const [openSections, setOpenSections] = useState<Record<RegistrationPolicySection['id'], boolean>>({
+    rules: true,
+    privacy: false,
+    misconduct: false,
+    refund: false,
+  });
   const [termsAccepted, setTermsAccepted] = useState(false);
-
-  // Step 3: Plan & Payment
-  const [selectedPlanId, setSelectedPlanId] = useState<number>(plans[0]?.id ?? 0);
-  const [selectedMethodId, setSelectedMethodId] = useState<number>(paymentMethods[0]?.id ?? 0);
-  const [transactionRef, setTransactionRef] = useState('');
-  const [providerConfirmed, setProviderConfirmed] = useState(false);
 
   function selectAnswer(qKey: string, ans: MedicalAnswer) {
     setAnswers((prev) => ({
@@ -70,6 +70,10 @@ export function MemberOnboarding({
       ...prev,
       [qKey]: { answer: prev[qKey]?.answer, details },
     }));
+  }
+
+  function togglePolicySection(id: RegistrationPolicySection['id']) {
+    setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
   }
 
   async function submitMedical(e: FormEvent) {
@@ -108,73 +112,65 @@ export function MemberOnboarding({
     e.preventDefault();
     setError('');
     if (!termsAccepted) {
-      setError('You must check the acceptance box to proceed.');
+      setError('You must check the mandatory agreement box to continue registration.');
       return;
     }
     setLoading(true);
     try {
       await apiFetch('/api/member/terms', {
         method: 'POST',
-        body: JSON.stringify({ accepted: true }),
-      });
-      setStep(3);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save acceptance');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function submitPayment(e: FormEvent) {
-    e.preventDefault();
-    setError('');
-    const method = paymentMethods.find((m) => m.id === selectedMethodId);
-    if (!selectedPlanId || !method) {
-      setError('Please select a membership plan and payment method.');
-      return;
-    }
-    if (method.requires_verification === 0 && !providerConfirmed) {
-      setError('Please confirm payment verification before completing checkout.');
-      return;
-    }
-    setLoading(true);
-    try {
-      await apiFetch('/api/member/payment', {
-        method: 'POST',
         body: JSON.stringify({
-          planId: selectedPlanId,
-          paymentMethodId: selectedMethodId,
-          transactionRef,
-          providerConfirmed,
-          isRenewal: false,
+          accepted: true,
+          termsVersion: POLICY_VERSIONS.termsVersion,
+          privacyVersion: POLICY_VERSIONS.privacyVersion,
+          rulesVersion: POLICY_VERSIONS.rulesVersion,
         }),
       });
       onComplete();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Payment submission failed');
+      setError(err instanceof Error ? err.message : 'Could not save policy acceptance');
     } finally {
       setLoading(false);
     }
   }
 
-  const chosenPlan = plans.find((p) => p.id === selectedPlanId);
-  const chosenMethod = paymentMethods.find((m) => m.id === selectedMethodId);
+  const isTermsStep = step === 2;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-16 flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <span className="font-display text-xl font-bold text-slate-900 whitespace-nowrap shrink-0">HIVE FITNESS</span>
-          <span className="text-xs font-mono text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded">
+    <div className={`min-h-screen flex flex-col ${isTermsStep ? 'bg-[#000000] text-white' : 'bg-slate-50 text-slate-900'}`}>
+      <header
+        className={`px-4 sm:px-6 h-16 flex items-center justify-between border-b ${
+          isTermsStep ? 'bg-[#000000] border-white/10' : 'bg-white border-slate-200'
+        }`}
+      >
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <span
+            className={`font-display text-xl font-bold whitespace-nowrap shrink-0 ${
+              isTermsStep ? 'text-white' : 'text-slate-900'
+            }`}
+          >
+            HIVE FITNESS
+          </span>
+          <span
+            className={`text-xs font-mono px-2.5 py-1 rounded border shrink-0 ${
+              isTermsStep
+                ? 'text-[#FF8A00] bg-[#FF8A00]/10 border-[#FF8A00]/30'
+                : 'text-amber-800 bg-amber-50 border-amber-200'
+            }`}
+          >
             {user.clientId || user.code}
           </span>
         </div>
-        <div className="flex items-center gap-4">
-          <span className="hidden sm:inline text-sm text-slate-600">{user.name}</span>
+        <div className="flex items-center gap-4 shrink-0">
+          <span className={`hidden sm:inline text-sm ${isTermsStep ? 'text-white/75' : 'text-slate-600'}`}>
+            {user.name}
+          </span>
           <button
             type="button"
             onClick={onLogout}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+            className={`inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer min-h-[40px] px-2 rounded-lg ${
+              isTermsStep ? 'text-white/80 hover:text-white hover:bg-white/10' : 'text-slate-600 hover:text-slate-900'
+            }`}
           >
             <LogOut className="w-3.5 h-3.5" />
             Sign Out
@@ -182,21 +178,26 @@ export function MemberOnboarding({
         </div>
       </header>
 
-      <main className="max-w-4xl mx-auto w-full px-4 sm:px-6 py-8 space-y-6">
-        {/* Progress Stepper */}
-        <div className="grid grid-cols-3 gap-3">
+      <main className="max-w-4xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+        {/* Progress Stepper (2 Registration Steps: Medical History & Terms/Policies) */}
+        <div className="grid grid-cols-2 gap-3">
           {[
             { num: 1, label: '01. Medical History' },
-            { num: 2, label: '02. Terms & Rules' },
-            { num: 3, label: '03. Plan & Payment' },
+            { num: 2, label: '02. Terms & Policies' },
           ].map((item) => {
             const done = step > item.num;
             const current = step === item.num;
             return (
               <div
                 key={item.num}
-                className={`p-3 rounded-lg border text-xs sm:text-sm font-semibold flex items-center justify-between ${
-                  current
+                className={`p-3 sm:p-3.5 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 ${
+                  isTermsStep
+                    ? current
+                      ? 'border-[#FF8A00] bg-[#12161F] text-white'
+                      : done
+                      ? 'border-[#22C55E]/40 bg-[#12161F] text-[#22C55E]'
+                      : 'border-white/10 bg-[#0C0F14] text-white/50'
+                    : current
                     ? 'border-amber-600 bg-amber-50 text-slate-900'
                     : done
                     ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
@@ -204,14 +205,23 @@ export function MemberOnboarding({
                 }`}
               >
                 <span className="truncate">{item.label}</span>
-                {done && <Check className="w-4 h-4 text-emerald-600 shrink-0" />}
+                {done && (
+                  <Check className={`w-4 h-4 shrink-0 ${isTermsStep ? 'text-[#22C55E]' : 'text-emerald-600'}`} />
+                )}
               </div>
             );
           })}
         </div>
 
         {error && (
-          <div className="p-4 rounded-lg border border-red-200 bg-red-50 text-sm text-red-700" role="alert">
+          <div
+            className={`p-4 rounded-xl border text-sm ${
+              isTermsStep
+                ? 'border-red-500/40 bg-red-500/15 text-red-200'
+                : 'border-red-200 bg-red-50 text-red-700'
+            }`}
+            role="alert"
+          >
             {error}
           </div>
         )}
@@ -345,252 +355,126 @@ export function MemberOnboarding({
         )}
 
         {step === 2 && (
-          <form onSubmit={submitTerms} className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-4">
-              <h1 className="font-display text-3xl font-bold text-slate-900">Terms, Conditions &amp; Membership Rules</h1>
-              <p className="text-sm text-slate-600 mt-1">
-                Please read all 9 Membership Rules, the Privacy Policy notice, and the Member Declaration carefully.
+          <form onSubmit={submitTerms} className="space-y-6">
+            {/* Pure Black Header Block for Registration Policy Section */}
+            <div className="space-y-2 pb-2">
+              <div className="text-xs font-semibold uppercase tracking-wider text-[#FF8A00]">
+                Client Account Registration · Policies &amp; Compliance
+              </div>
+              <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
+                Terms &amp; Policies
+              </h1>
+              <p className="text-sm sm:text-base text-white/80 leading-relaxed max-w-2xl">
+                Review each policy section below by expanding the cards, then confirm the Member Declaration to complete your registration.
               </p>
             </div>
 
-            <div className="space-y-3">
-              <h2 className="text-sm font-semibold text-slate-900">Membership Rules</h2>
-              <ol className="space-y-2.5 border border-slate-200 rounded-lg p-5 bg-slate-50">
-                {MEMBERSHIP_RULES.map((rule, i) => (
-                  <li key={i} className="flex items-start gap-3 text-sm text-slate-700">
-                    <span className="font-mono text-xs font-semibold text-amber-700 mt-0.5 tabular-nums">{i + 1}.</span>
-                    <span>{rule}</span>
-                  </li>
-                ))}
-              </ol>
+            {/* 4 Separate Expandable Accordion Cards */}
+            <div className="space-y-4">
+              {REGISTRATION_POLICY_SECTIONS.map((section) => {
+                const isOpen = openSections[section.id];
+                const Icon = SECTION_ICONS[section.id];
+                return (
+                  <div
+                    key={section.id}
+                    className={`rounded-2xl border transition-colors overflow-hidden ${
+                      isOpen
+                        ? 'bg-[#12161F] border-[#FF8A00]/60'
+                        : 'bg-[#0C0F14] border-white/15 hover:border-white/30'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => togglePolicySection(section.id)}
+                      aria-expanded={isOpen}
+                      className="w-full p-4 sm:p-6 flex items-center justify-between gap-4 text-left cursor-pointer min-h-[76px]"
+                    >
+                      <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
+                        <div className="w-12 h-12 rounded-xl bg-[#FF8A00]/15 border border-[#FF8A00]/35 text-[#FF8A00] flex items-center justify-center shrink-0">
+                          <Icon className="w-6 h-6" />
+                        </div>
+                        <div className="min-w-0">
+                          <h2 className="text-lg sm:text-2xl font-bold text-white leading-tight">
+                            {section.title}
+                          </h2>
+                          <div className="text-xs sm:text-sm font-semibold text-[#FF8A00] mt-1 font-mono tabular-nums">
+                            {section.pointCountLabel}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 text-white">
+                        {isOpen ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                      </div>
+                    </button>
+
+                    {isOpen && (
+                      <div className="px-4 sm:px-6 pb-5 sm:pb-6 pt-4 border-t border-white/10 bg-[#080A0E]">
+                        <ol className="space-y-3">
+                          {section.points.map((point, idx) => (
+                            <li
+                              key={idx}
+                              className="flex items-start gap-3 text-sm sm:text-base text-white/95 leading-relaxed"
+                            >
+                              <span className="font-mono text-xs sm:text-sm font-bold text-[#FF8A00] mt-1 shrink-0 tabular-nums">
+                                {idx + 1}.
+                              </span>
+                              <span>{point}</span>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
-            <div className="border border-slate-200 rounded-lg p-5 bg-slate-50 space-y-2">
-              <h2 className="text-sm font-semibold text-slate-900">Privacy Policy &amp; Data Protection</h2>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Your medical questionnaire and personal contact records are encrypted and accessible only to you and authorized Gym Administrators. Gym Staff and Trainers cannot access your medical details, payment records, or contact information. Daily weight records are append-only and owned by you.
+            {/* Member Declaration */}
+            <div className="rounded-2xl bg-[#12161F] border border-[#FF8A00]/40 p-5 sm:p-6 space-y-4">
+              <div className="flex items-center gap-2.5">
+                <FileCheck2 className="w-5 h-5 text-[#FF8A00] shrink-0" />
+                <h2 className="text-base sm:text-lg font-bold text-white">Member Declaration</h2>
+              </div>
+              <p className="text-sm sm:text-base text-white/90 leading-relaxed">
+                {REGISTRATION_DECLARATION_TEXT}
               </p>
-            </div>
 
-            <div className="border border-amber-200 rounded-lg p-5 bg-amber-50/60 space-y-2">
-              <h2 className="text-xs font-bold tracking-wide text-amber-900">MEMBER DECLARATION</h2>
-              <p className="text-sm text-slate-800 leading-relaxed">{MEMBER_DECLARATION_TEXT}</p>
-            </div>
-
-            {/* Interactive clickable acceptance checkbox box */}
-            <button
-              type="button"
-              onClick={() => setTermsAccepted((v) => !v)}
-              role="checkbox"
-              aria-checked={termsAccepted}
-              className={`w-full p-4 rounded-lg border-2 text-left flex items-start gap-3.5 transition-colors cursor-pointer ${
-                termsAccepted
-                  ? 'border-amber-600 bg-amber-50 text-slate-900'
-                  : 'border-slate-300 bg-white hover:border-slate-400 text-slate-700'
-              }`}
-            >
-              <span
-                className={`mt-0.5 w-6 h-6 rounded border-2 flex items-center justify-center shrink-0 transition-colors ${
-                  termsAccepted ? 'bg-amber-600 border-amber-600 text-white' : 'bg-white border-slate-400'
+              {/* Mandatory Agreement Checkbox */}
+              <label
+                className={`w-full p-4 rounded-xl border-2 flex items-start gap-3.5 transition-colors cursor-pointer min-h-[56px] ${
+                  termsAccepted
+                    ? 'border-[#FF8A00] bg-[#FF8A00]/15 text-white'
+                    : 'border-white/20 bg-[#080A0E] hover:border-white/35 text-white/90'
                 }`}
               >
-                {termsAccepted && <Check className="w-4 h-4" />}
-              </span>
-              <span className="text-sm font-semibold leading-snug">{TERMS_ACCEPTANCE_LABEL}</span>
-            </button>
+                <input
+                  type="checkbox"
+                  checked={termsAccepted}
+                  onChange={(e) => setTermsAccepted(e.target.checked)}
+                  className="sr-only"
+                />
+                <span
+                  aria-hidden="true"
+                  className={`mt-0.5 w-6 h-6 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
+                    termsAccepted ? 'bg-[#FF8A00] border-[#FF8A00] text-black' : 'bg-[#000000] border-white/40'
+                  }`}
+                >
+                  {termsAccepted && <Check className="w-4 h-4 stroke-[3]" />}
+                </span>
+                <span className="text-sm sm:text-base font-bold leading-snug text-white">
+                  {REGISTRATION_TERMS_CHECKBOX_LABEL}
+                </span>
+              </label>
+            </div>
 
+            {/* Continue Registration Button */}
             <button
               type="submit"
               disabled={loading || !termsAccepted}
-              className="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
+              className="w-full min-h-[54px] py-3.5 px-6 rounded-xl bg-[#FF8A00] hover:bg-[#FF9E2C] disabled:bg-white/10 disabled:text-white/40 disabled:cursor-not-allowed text-black text-base font-bold transition-colors cursor-pointer"
             >
-              {loading ? 'Recording Acceptance...' : 'Accept & Proceed to Payment'}
-            </button>
-          </form>
-        )}
-
-        {step === 3 && (
-          <form onSubmit={submitPayment} className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-4">
-              <h1 className="font-display text-3xl font-bold text-slate-900">Membership Selection &amp; Payment</h1>
-              <p className="text-sm text-slate-600 mt-1">
-                Account registration is complete (<span className="font-mono font-semibold">{user.clientId || user.code}</span>). Select a plan and confirm your payment to activate gym access.
-              </p>
-            </div>
-
-            <div className="space-y-3">
-              <label className="block text-xs font-semibold text-slate-700">Select Membership Plan *</label>
-              <div className="grid sm:grid-cols-2 gap-4">
-                {plans.map((p) => {
-                  const active = selectedPlanId === p.id;
-                  const durationMeta = PLAN_DURATION_OPTIONS.find((o) => o.type === p.duration_type);
-                  const benefitLines = (p.benefits || '')
-                    .split('\n')
-                    .map((b) => b.trim())
-                    .filter(Boolean);
-                  return (
-                    <div
-                      key={p.id}
-                      onClick={() => setSelectedPlanId(p.id)}
-                      className={`p-4 rounded-xl border-2 text-left flex flex-col justify-between transition-colors cursor-pointer ${
-                        active ? 'border-amber-600 bg-amber-50/70' : 'border-slate-200 bg-white hover:border-slate-300'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-amber-800">
-                            {durationMeta?.label ?? `${p.duration_days} Days`}
-                          </span>
-                          <span className="font-mono text-xs text-slate-500 tabular-nums">{p.duration_days} Days</span>
-                        </div>
-                        <div className="mt-1 font-semibold text-base text-slate-900">{p.name}</div>
-                        <div className="mt-2 font-display text-3xl font-bold text-slate-900 tabular-nums">
-                          {formatINR(p.price)}
-                        </div>
-                        <p className="mt-1.5 text-xs text-slate-600">{p.description}</p>
-                        {benefitLines.length > 0 && (
-                          <ul className="mt-3 pt-3 border-t border-slate-200/80 space-y-1.5 text-xs text-slate-700">
-                            {benefitLines.map((b, idx) => (
-                              <li key={idx} className="flex items-start gap-1.5">
-                                <Check className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                                <span>{b}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          setSelectedPlanId(p.id);
-                        }}
-                        className={`mt-4 w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                          active ? 'bg-amber-600 text-white' : 'bg-slate-900 text-white hover:bg-slate-800'
-                        }`}
-                      >
-                        {active && <Check className="w-3.5 h-3.5" />}
-                        {active ? 'Selected Plan' : 'Select Plan'}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {chosenPlan && (
-              <div className="grid sm:grid-cols-4 gap-3 p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-                <div>
-                  <div className="text-slate-500">Selected Plan</div>
-                  <div className="font-semibold text-slate-900 mt-0.5">{chosenPlan.name}</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
-                    {PLAN_DURATION_OPTIONS.find((o) => o.type === chosenPlan.duration_type)?.label ?? `${chosenPlan.duration_days} Days`}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-slate-500">Start Date</div>
-                  <div className="font-mono font-semibold text-slate-900 mt-0.5 tabular-nums">
-                    {chosenPlan.effective_start_date && chosenPlan.effective_start_date > serverDate
-                      ? chosenPlan.effective_start_date
-                      : serverDate}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-slate-500">Calculated Expiry</div>
-                  <div className="font-mono font-semibold text-slate-900 mt-0.5 tabular-nums">
-                    {addDaysPreview(
-                      chosenPlan.effective_start_date && chosenPlan.effective_start_date > serverDate
-                        ? chosenPlan.effective_start_date
-                        : serverDate,
-                      chosenPlan.duration_days - 1
-                    )}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-slate-500">Total Payable Amount</div>
-                  <div className="font-mono text-base font-bold text-amber-700 mt-0.5 tabular-nums">
-                    {formatINR(chosenPlan.price)}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-3">
-              <label className="block text-xs font-semibold text-slate-700">Select Payment Method *</label>
-              <div className="grid sm:grid-cols-2 gap-3">
-                {paymentMethods.map((pm) => {
-                  const active = selectedMethodId === pm.id;
-                  return (
-                    <button
-                      key={pm.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedMethodId(pm.id);
-                        setProviderConfirmed(false);
-                      }}
-                      className={`p-3.5 rounded-lg border-2 text-left transition-colors cursor-pointer ${
-                        active ? 'border-amber-600 bg-amber-50/70' : 'border-slate-200 bg-white hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-sm text-slate-900">{pm.name}</span>
-                        {active && <Check className="w-4 h-4 text-amber-600 shrink-0" />}
-                      </div>
-                      <p className="mt-1 text-xs text-slate-600">{pm.instructions}</p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Transaction Reference / Receipt Code *
-              </label>
-              <input
-                type="text"
-                required
-                minLength={4}
-                value={transactionRef}
-                onChange={(e) => setTransactionRef(e.target.value)}
-                placeholder="e.g. TXN-98451204 or FRONT-DESK-01"
-                className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600"
-              />
-            </div>
-
-            {chosenMethod && chosenMethod.requires_verification === 0 ? (
-              <button
-                type="button"
-                onClick={() => setProviderConfirmed((v) => !v)}
-                className={`w-full p-4 rounded-lg border-2 text-left flex items-center gap-3 cursor-pointer ${
-                  providerConfirmed
-                    ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
-                    : 'border-slate-300 bg-white hover:border-slate-400 text-slate-700'
-                }`}
-              >
-                <span
-                  className={`w-5 h-5 rounded border-2 flex items-center justify-center shrink-0 ${
-                    providerConfirmed ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-400 bg-white'
-                  }`}
-                >
-                  {providerConfirmed && <Check className="w-3.5 h-3.5" />}
-                </span>
-                <span className="text-sm font-semibold">
-                  Confirm Payment Provider Authorization ({formatINR(chosenPlan?.price ?? 0)})
-                </span>
-              </button>
-            ) : (
-              <div className="p-3.5 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-900">
-                This payment method requires Admin verification. Your payment will be recorded as Pending Verification and your membership will activate once verified by Gym Management.
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
-            >
-              {loading ? 'Submitting Payment...' : 'Submit Payment & Enter Member Dashboard'}
+              {loading ? 'Saving Policy Acceptance...' : 'Continue Registration'}
             </button>
           </form>
         )}
