@@ -1,0 +1,6 @@
+{
+  "name": "HIVE FITNESS",
+  "description": "Complete gym management platform with role-based Member, Staff, and Admin portals, medical onboarding, server-timed attendance, append-only daily weight tracking, payments, and audit logs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
