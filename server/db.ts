@@ -41,6 +41,11 @@ export function initDatabase(): void {
       admin_code TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL,
       email TEXT NOT NULL UNIQUE,
+      role_tier TEXT NOT NULL DEFAULT 'SUPER_ADMIN',
+      mobile TEXT NOT NULL DEFAULT '',
+      profile_photo TEXT NOT NULL DEFAULT '',
+      permissions_json TEXT NOT NULL DEFAULT '[]',
+      last_login_at TEXT,
       password_hash TEXT NOT NULL,
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
@@ -54,6 +59,7 @@ export function initDatabase(): void {
       role_title TEXT NOT NULL DEFAULT 'Gym Staff',
       responsibilities TEXT NOT NULL DEFAULT '',
       can_trainer_duties INTEGER NOT NULL DEFAULT 0,
+      permissions_json TEXT NOT NULL DEFAULT '[]',
       is_active INTEGER NOT NULL DEFAULT 1,
       password_hash TEXT NOT NULL,
       created_at TEXT NOT NULL,
@@ -286,6 +292,10 @@ export function initDatabase(): void {
       equipment_feedback TEXT NOT NULL DEFAULT '',
       written_review TEXT NOT NULL DEFAULT '',
       is_public INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'PUBLISHED',
+      admin_note TEXT NOT NULL DEFAULT '',
+      reviewed_by_admin_id INTEGER,
+      reviewed_at TEXT,
       created_at TEXT NOT NULL
     );
 
@@ -390,6 +400,20 @@ export function initDatabase(): void {
       related_record_id TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS login_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_role TEXT NOT NULL,
+      user_id INTEGER,
+      user_code TEXT NOT NULL DEFAULT '',
+      identifier_used TEXT NOT NULL DEFAULT '',
+      user_name TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL,
+      failure_reason TEXT NOT NULL DEFAULT '',
+      ip_address TEXT NOT NULL DEFAULT '',
+      user_agent TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
   `);
 
   // Seed default configuration catalogs ONLY (no fake users, payments, attendance, or weights)
@@ -400,6 +424,25 @@ export function initDatabase(): void {
   }
 
   // Safe schema migrations for existing SQLite databases
+  const adminCols = db.prepare('PRAGMA table_info(admin_accounts)').all() as Array<{ name: string }>;
+  const adminColSet = new Set(adminCols.map((c) => c.name));
+  if (!adminColSet.has('role_tier')) db.exec("ALTER TABLE admin_accounts ADD COLUMN role_tier TEXT NOT NULL DEFAULT 'SUPER_ADMIN'");
+  if (!adminColSet.has('mobile')) db.exec("ALTER TABLE admin_accounts ADD COLUMN mobile TEXT NOT NULL DEFAULT ''");
+  if (!adminColSet.has('profile_photo')) db.exec("ALTER TABLE admin_accounts ADD COLUMN profile_photo TEXT NOT NULL DEFAULT ''");
+  if (!adminColSet.has('permissions_json')) db.exec("ALTER TABLE admin_accounts ADD COLUMN permissions_json TEXT NOT NULL DEFAULT '[]'");
+  if (!adminColSet.has('last_login_at')) db.exec('ALTER TABLE admin_accounts ADD COLUMN last_login_at TEXT');
+
+  const staffCols = db.prepare('PRAGMA table_info(staff_accounts)').all() as Array<{ name: string }>;
+  const staffColSet = new Set(staffCols.map((c) => c.name));
+  if (!staffColSet.has('permissions_json')) db.exec("ALTER TABLE staff_accounts ADD COLUMN permissions_json TEXT NOT NULL DEFAULT '[]'");
+
+  const reviewCols = db.prepare('PRAGMA table_info(member_reviews)').all() as Array<{ name: string }>;
+  const reviewColSet = new Set(reviewCols.map((c) => c.name));
+  if (!reviewColSet.has('status')) db.exec("ALTER TABLE member_reviews ADD COLUMN status TEXT NOT NULL DEFAULT 'PUBLISHED'");
+  if (!reviewColSet.has('admin_note')) db.exec("ALTER TABLE member_reviews ADD COLUMN admin_note TEXT NOT NULL DEFAULT ''");
+  if (!reviewColSet.has('reviewed_by_admin_id')) db.exec('ALTER TABLE member_reviews ADD COLUMN reviewed_by_admin_id INTEGER');
+  if (!reviewColSet.has('reviewed_at')) db.exec('ALTER TABLE member_reviews ADD COLUMN reviewed_at TEXT');
+
   const memberCols = db.prepare('PRAGMA table_info(member_accounts)').all() as Array<{ name: string }>;
   const memberColSet = new Set(memberCols.map((c) => c.name));
   if (!memberColSet.has('client_id')) {
@@ -413,9 +456,18 @@ export function initDatabase(): void {
   }
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_member_client_id ON member_accounts(client_id) WHERE client_id IS NOT NULL AND client_id != ''");
 
-  // Backfill HIVE0001-format client_id safely for any pre-existing member_accounts
+  // Backfill HIVE0001-format client_id ONLY for pre-existing members with verified payment or non-pending membership
   const membersMissingClientId = db
-    .prepare("SELECT id FROM member_accounts WHERE client_id IS NULL OR client_id = '' ORDER BY id ASC")
+    .prepare(`
+      SELECT m.id
+      FROM member_accounts m
+      WHERE (m.client_id IS NULL OR m.client_id = '')
+        AND (
+          EXISTS (SELECT 1 FROM payments p WHERE p.member_id = m.id AND p.payment_status = 'PAID')
+          OR EXISTS (SELECT 1 FROM member_memberships mm WHERE mm.member_id = m.id AND mm.status IN ('ACTIVE', 'EXPIRED', 'FROZEN'))
+        )
+      ORDER BY m.id ASC
+    `)
     .all() as Array<{ id: number }>;
   if (membersMissingClientId.length > 0) {
     const seqRow = db.prepare("SELECT last_val FROM sequences WHERE seq_key = 'CLIENT_ID'").get() as { last_val: number } | undefined;
@@ -571,7 +623,14 @@ export function initDatabase(): void {
   }
 
   const settingsDefaults: Array<[string, string]> = [
+    ['gym_name', 'HIVE FITNESS'],
+    ['gym_tagline', 'Strength · Conditioning · Verified Member Tracking'],
+    ['gym_phone', '+91 98400 00000'],
+    ['gym_email', 'support@hivefitness.local'],
+    ['gym_address', 'HIVE Performance Center, Main Fitness Floor'],
     ['auto_activate_verified_payment', 'true'],
+    ['expiry_reminder_enabled', 'true'],
+    ['auto_review_publish', 'true'],
     ['gym_open_time', '05:30'],
     ['gym_close_time', '22:30'],
     ['renewal_reminder_days', '7'],
@@ -588,6 +647,14 @@ export function initDatabase(): void {
     ['evening_out_weight_start', '16:30'],
     ['evening_out_weight_end', '22:30'],
     ['gym_timezone_offset_minutes', '330'],
+    [
+      'terms_and_conditions_text',
+      'Members must follow official gym hours, equipment safety rules, instructor guidance, and code of conduct. Memberships must be renewed before expiry; fees are non-refundable except where required by law.',
+    ],
+    [
+      'privacy_policy_text',
+      'Client personal, contact, and medical information is kept confidential, stored securely, accessible only to authorized management, and used strictly for legitimate gym operations.',
+    ],
   ];
   const insertSetting = db.prepare('INSERT OR IGNORE INTO gym_settings (setting_key, setting_value) VALUES (?, ?)');
   for (const [k, v] of settingsDefaults) {

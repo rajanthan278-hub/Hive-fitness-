@@ -5,10 +5,13 @@ import {
   ArrowRight,
   Bell,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
+  CreditCard,
+  Lock,
   LogIn,
   LogOut,
   Moon,
@@ -18,7 +21,7 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import { apiFetch, formatDateTime, formatTimeOnly } from '../lib/api';
+import { apiFetch, formatDateTime, formatINR, formatTimeOnly } from '../lib/api';
 import { WeightProgressChart, type WeightPoint } from './Charts';
 import {
   getInitials,
@@ -32,6 +35,7 @@ import { MemberMedicalPage, MemberProfilePage, MemberSettingsPage } from './memb
 import {
   formatWeightSessionLabel,
   MEDICAL_QUESTIONS,
+  PLAN_DURATION_OPTIONS,
   type AuthUser,
   type MedicalAnswer,
   type MemberReview,
@@ -173,7 +177,15 @@ function bmiCategory(bmi: number): string {
   return 'Obese';
 }
 
-export function MemberDashboard({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
+export function MemberDashboard({
+  user,
+  onLogout,
+  onSessionRefresh,
+}: {
+  user: AuthUser;
+  onLogout: () => void;
+  onSessionRefresh?: () => Promise<void>;
+}) {
   const [screen, setScreen] = useState<MemberScreen>('home');
   const [data, setData] = useState<MemberDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -189,6 +201,12 @@ export function MemberDashboard({ user, onLogout }: { user: AuthUser; onLogout: 
       return true;
     }
   });
+
+  // In-dashboard plan selection & checkout for members with No Active Plan
+  const [homePlanId, setHomePlanId] = useState<number>(0);
+  const [homeMethodId, setHomeMethodId] = useState<number>(0);
+  const [homeTxRef, setHomeTxRef] = useState('');
+  const [homeConfirmed, setHomeConfirmed] = useState(false);
 
   // Four independent daily weight inputs & history filter
   const [morningInInput, setMorningInInput] = useState('');
@@ -463,27 +481,58 @@ export function MemberDashboard({ user, onLogout }: { user: AuthUser; onLogout: 
     }
   }
 
-  async function handleRenewSubmit(payload: {
+  async function handlePaymentSubmit(payload: {
     planId: number;
     paymentMethodId: number;
     transactionRef: string;
     providerConfirmed: boolean;
+    isRenewal: boolean;
   }): Promise<boolean> {
     setBusy(true);
     setFeedback(null);
     try {
-      await apiFetch('/api/member/payment', {
+      const res = await apiFetch<{
+        ok: boolean;
+        paymentStatus: string;
+        membershipStatus: string;
+        clientId?: string | null;
+      }>('/api/member/payment', {
         method: 'POST',
-        body: JSON.stringify({ ...payload, isRenewal: true }),
+        body: JSON.stringify(payload),
       });
-      setFeedback({ type: 'ok', text: 'Renewal payment recorded successfully.' });
-      await loadDashboard();
+      setFeedback({
+        type: 'ok',
+        text:
+          res.membershipStatus === 'ACTIVE' && res.clientId
+            ? `Payment verified! Your membership is active and your permanent Member ID is ${res.clientId}.`
+            : 'Payment submitted! Your permanent Member ID and gym access will activate once Admin verifies your payment.',
+      });
+      await Promise.all([loadDashboard(), onSessionRefresh ? onSessionRefresh() : Promise.resolve()]);
       return true;
     } catch (err) {
-      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Renewal failed' });
+      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Payment submission failed' });
       return false;
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleHomePlanCheckout(e: FormEvent) {
+    e.preventDefault();
+    if (!data) return;
+    const pid = homePlanId || data.plans[0]?.id;
+    const mid = homeMethodId || data.paymentMethods[0]?.id;
+    if (!pid || !mid) return;
+    const ok = await handlePaymentSubmit({
+      planId: pid,
+      paymentMethodId: mid,
+      transactionRef: homeTxRef,
+      providerConfirmed: homeConfirmed,
+      isRenewal: false,
+    });
+    if (ok) {
+      setHomeTxRef('');
+      setHomeConfirmed(false);
     }
   }
 
@@ -586,8 +635,12 @@ export function MemberDashboard({ user, onLogout }: { user: AuthUser; onLogout: 
     );
   }
 
-  const clientId = data.member.client_id || data.member.member_code;
+  const permanentClientId = data.member.client_id || null;
   const cm = data.currentMembership;
+  const isMembershipActive = cm?.status === 'ACTIVE';
+  const canRenew = Boolean(cm && (cm.status === 'EXPIRED' || data.renewalReminder?.show));
+  const selectedHomePlan = data.plans.find((p) => p.id === (homePlanId || data.plans[0]?.id));
+  const selectedHomeMethod = data.paymentMethods.find((m) => m.id === (homeMethodId || data.paymentMethods[0]?.id));
   const med = data.medicalDetails;
   const startWt = med?.starting_weight_kg ?? null;
   const curWt = med?.current_weight_kg ?? null;
@@ -645,9 +698,9 @@ export function MemberDashboard({ user, onLogout }: { user: AuthUser; onLogout: 
         activeScreen={screen}
         onNavigate={handleNavigate}
         memberName={data.member.full_name}
-        clientId={clientId}
+        clientId={permanentClientId}
         profilePhoto={data.member.profile_photo}
-        planName={cm?.plan_name || 'No Plan'}
+        planName={cm?.plan_name || 'No Active Plan'}
         expiryDate={cm?.expiry_date || null}
         remainingDays={membershipStats.remainingDays}
         notifications={allNotifications}
@@ -710,7 +763,9 @@ export function MemberDashboard({ user, onLogout }: { user: AuthUser; onLogout: 
                         Welcome to HIVE FITNESS. Let&apos;s continue your fitness journey.
                       </p>
                       <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-mono text-[#A1A8B3] tabular-nums">
-                        <span className="text-[#FF8A00] font-semibold">{clientId}</span>
+                        <span className="text-[#FF8A00] font-semibold">
+                          {permanentClientId || 'No Active Plan · ID Pending'}
+                        </span>
                         <span aria-hidden="true">·</span>
                         <span>{data.serverDate}</span>
                         {unreadNotifsCount > 0 && (
@@ -764,13 +819,15 @@ export function MemberDashboard({ user, onLogout }: { user: AuthUser; onLogout: 
                         Membership Package
                       </div>
                       <h2 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
-                        {cm ? cm.plan_name : 'No Active Membership'}
+                        {cm ? cm.plan_name : 'No Active Plan'}
                       </h2>
                     </div>
 
                     <div className="flex items-center gap-2 font-mono text-xs font-bold">
                       <span className={`w-2 h-2 rounded-full ${membershipDotColor}`} />
-                      <span className={membershipStatusColor}>{cm?.status || 'NONE'}</span>
+                      <span className={membershipStatusColor}>
+                        {!cm ? 'No Active Plan' : cm.status === 'PENDING_PAYMENT' ? 'Pending Verification' : cm.status}
+                      </span>
                     </div>
                   </div>
 
@@ -807,46 +864,182 @@ export function MemberDashboard({ user, onLogout }: { user: AuthUser; onLogout: 
                         </div>
                       </div>
 
-                      {/* Duration Progress Bar */}
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-[11px] text-[#A1A8B3] font-mono tabular-nums">
-                          <span>Plan Elapsed</span>
-                          <span>{membershipStats.progressPct}%</span>
+                      {cm.status === 'PENDING_PAYMENT' ? (
+                        <div className="p-3.5 rounded-xl bg-[#F59E0B]/15 border border-[#F59E0B]/40 text-xs text-[#F59E0B]">
+                          Your payment is awaiting Admin verification. Your permanent Member ID and attendance check-in will unlock automatically once verified.
                         </div>
-                        <div className="h-2 rounded-full bg-[#202630] overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[#FF8A00] transition-all duration-300"
-                            style={{ width: `${membershipStats.progressPct}%` }}
-                          />
+                      ) : (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px] text-[#A1A8B3] font-mono tabular-nums">
+                            <span>Plan Elapsed</span>
+                            <span>{membershipStats.progressPct}%</span>
+                          </div>
+                          <div className="h-2 rounded-full bg-[#202630] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[#FF8A00] transition-all duration-300"
+                              style={{ width: `${membershipStats.progressPct}%` }}
+                            />
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </>
                   ) : (
-                    <p className="text-sm text-[#A1A8B3]">
-                      Complete plan selection in the Payment tab to activate gym access.
-                    </p>
+                    <form onSubmit={handleHomePlanCheckout} className="space-y-4">
+                      <div className="p-3.5 rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/30 text-xs text-[#F59E0B]">
+                        You currently have <span className="font-bold">No Active Plan</span>. Select a membership plan and complete payment below to generate your permanent Member ID and unlock gym check-in.
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        {data.plans.map((pl) => {
+                          const selected = (homePlanId || data.plans[0]?.id) === pl.id;
+                          const durLabel =
+                            PLAN_DURATION_OPTIONS.find((o) => o.type === pl.duration_type)?.label ?? `${pl.duration_days} Days`;
+                          const benefitList = (pl.benefits || '')
+                            .split('\n')
+                            .map((s) => s.trim())
+                            .filter(Boolean)
+                            .slice(0, 3);
+                          return (
+                            <button
+                              key={pl.id}
+                              type="button"
+                              onClick={() => setHomePlanId(pl.id)}
+                              className={`p-3.5 rounded-xl border-2 text-left transition-colors cursor-pointer space-y-1.5 ${
+                                selected
+                                  ? 'border-[#FF8A00] bg-[#FF8A00]/10'
+                                  : 'border-white/[0.08] bg-[#202630] hover:border-white/20'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-semibold text-[#FF8A00]">{durLabel}</span>
+                                <span className="font-mono text-[11px] text-[#A1A8B3] tabular-nums">{pl.duration_days}d</span>
+                              </div>
+                              <div className="font-bold text-sm text-white">{pl.name}</div>
+                              <div className="font-mono text-lg font-bold text-white tabular-nums">{formatINR(pl.price)}</div>
+                              {benefitList.length > 0 && (
+                                <ul className="space-y-0.5 text-[11px] text-[#A1A8B3] pt-1">
+                                  {benefitList.map((b, idx) => (
+                                    <li key={idx} className="flex items-start gap-1.5">
+                                      <Check className="w-3 h-3 text-[#22C55E] shrink-0 mt-0.5" />
+                                      <span className="line-clamp-1">{b}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-2.5">
+                        {data.paymentMethods.map((pm) => {
+                          const selected = (homeMethodId || data.paymentMethods[0]?.id) === pm.id;
+                          return (
+                            <button
+                              key={pm.id}
+                              type="button"
+                              onClick={() => {
+                                setHomeMethodId(pm.id);
+                                setHomeConfirmed(false);
+                              }}
+                              className={`min-h-[44px] p-3 rounded-xl border-2 text-left transition-colors cursor-pointer ${
+                                selected ? 'border-[#FF8A00] bg-[#FF8A00]/10' : 'border-white/[0.08] bg-[#202630]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-white">{pm.name}</span>
+                                {selected && <Check className="w-3.5 h-3.5 text-[#FF8A00]" />}
+                              </div>
+                              <div className="text-[11px] text-[#A1A8B3] mt-0.5 line-clamp-2">{pm.instructions}</div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#A1A8B3] mb-1">Transaction Reference / UTR *</label>
+                        <input
+                          type="text"
+                          required
+                          minLength={4}
+                          value={homeTxRef}
+                          onChange={(e) => setHomeTxRef(e.target.value)}
+                          placeholder="e.g. TXN-849201"
+                          className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0B0D10] border border-white/[0.12] text-white font-mono text-sm focus:outline-none focus:border-[#FF8A00]"
+                        />
+                      </div>
+
+                      {selectedHomeMethod?.requires_verification === 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setHomeConfirmed((v) => !v)}
+                          className={`w-full min-h-[44px] p-3 rounded-xl border-2 text-left flex items-center gap-3 cursor-pointer ${
+                            homeConfirmed ? 'border-[#22C55E] bg-[#22C55E]/10 text-white' : 'border-white/[0.12] bg-[#202630] text-[#A1A8B3]'
+                          }`}
+                        >
+                          <span
+                            className={`w-5 h-5 rounded border flex items-center justify-center shrink-0 ${
+                              homeConfirmed ? 'bg-[#22C55E] border-[#22C55E] text-[#0B0D10]' : 'border-white/30'
+                            }`}
+                          >
+                            {homeConfirmed && <Check className="w-3.5 h-3.5" />}
+                          </span>
+                          <span className="text-xs font-semibold">
+                            Confirm Payment Authorization ({formatINR(selectedHomePlan?.price ?? 0)})
+                          </span>
+                        </button>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={busy || data.plans.length === 0}
+                        className="w-full min-h-[48px] px-4 rounded-xl bg-[#FF8A00] hover:bg-[#FF9E2C] disabled:opacity-50 text-[#0B0D10] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                      >
+                        <CreditCard className="w-4 h-4" />
+                        {busy
+                          ? 'Processing Payment...'
+                          : selectedHomeMethod?.requires_verification === 1
+                          ? `Submit ${formatINR(selectedHomePlan?.price ?? 0)} for Verification`
+                          : `Pay ${formatINR(selectedHomePlan?.price ?? 0)} & Activate Membership`}
+                      </button>
+                    </form>
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/[0.08]">
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate('payment')}
-                    className="min-h-[44px] px-4 rounded-xl bg-[#FF8A00] hover:bg-[#FF9E2C] text-[#0B0D10] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    Manage / Renew Plan
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowMembershipTools((s) => !s)}
-                    className="min-h-[44px] px-3.5 rounded-xl bg-[#202630] text-[#A1A8B3] hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Snowflake className="w-3.5 h-3.5 text-[#FF8A00]" />
-                    Freeze / Extend
-                    {showMembershipTools ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
+                {cm && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/[0.08]">
+                    {canRenew ? (
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('payment')}
+                        className="min-h-[44px] px-4 rounded-xl bg-[#FF8A00] hover:bg-[#FF9E2C] text-[#0B0D10] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        Renew Membership
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('payment')}
+                        className="min-h-[44px] px-4 rounded-xl bg-[#202630] hover:bg-[#2A313D] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {cm.status === 'PENDING_PAYMENT' ? 'View Payment Status' : 'Payments & Receipts'}
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {cm.status !== 'PENDING_PAYMENT' && (
+                      <button
+                        type="button"
+                        onClick={() => setShowMembershipTools((s) => !s)}
+                        className="min-h-[44px] px-3.5 rounded-xl bg-[#202630] text-[#A1A8B3] hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Snowflake className="w-3.5 h-3.5 text-[#FF8A00]" />
+                        Freeze / Extend
+                        {showMembershipTools ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {/* Collapsible Freeze & Extension Requests */}
                 {showMembershipTools && (
@@ -973,12 +1166,18 @@ export function MemberDashboard({ user, onLogout }: { user: AuthUser; onLogout: 
                   ) : (
                     <button
                       type="button"
-                      disabled={busy || cm?.status !== 'ACTIVE'}
+                      disabled={busy || !isMembershipActive}
                       onClick={handleCheckIn}
-                      className="w-full min-h-[48px] px-4 rounded-xl bg-[#FF8A00] hover:bg-[#FF9E2C] disabled:opacity-40 text-[#0B0D10] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                      className="w-full min-h-[48px] px-4 rounded-xl bg-[#FF8A00] hover:bg-[#FF9E2C] disabled:opacity-40 disabled:cursor-not-allowed text-[#0B0D10] text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
                     >
-                      <LogIn className="w-4 h-4" />
-                      {cm?.status === 'ACTIVE' ? 'Check In Now' : `Access Blocked (${cm?.status || 'NO PLAN'})`}
+                      {isMembershipActive ? <LogIn className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                      {isMembershipActive
+                        ? 'Check In Now'
+                        : !cm
+                        ? 'Check-In Disabled · No Active Plan'
+                        : cm.status === 'PENDING_PAYMENT'
+                        ? 'Check-In Disabled · Pending Verification'
+                        : `Check-In Disabled (${cm.status})`}
                     </button>
                   )}
 
@@ -1092,6 +1291,13 @@ export function MemberDashboard({ user, onLogout }: { user: AuthUser; onLogout: 
                 </span>
               </div>
 
+              {!isMembershipActive && (
+                <div className="p-3.5 rounded-xl bg-[#F59E0B]/15 border border-[#F59E0B]/40 text-xs text-[#F59E0B] flex items-center gap-2 font-medium">
+                  <Lock className="w-4 h-4 shrink-0" />
+                  Daily weight logging unlocks once your membership plan is active.
+                </div>
+              )}
+
               <div className="space-y-4">
                 {/* 1. MORNING WEIGHT */}
                 <div className="rounded-2xl bg-[#171B22] border border-white/[0.08] p-4 sm:p-5 space-y-4">
@@ -1173,26 +1379,26 @@ export function MemberDashboard({ user, onLogout }: { user: AuthUser; onLogout: 
                         ) : (
                           <form onSubmit={(e) => handleSessionWeightSubmit(e, slot.sessionType)} className="space-y-2.5">
                             <div className="flex gap-2">
-                              <input
-                                type="number"
-                                step="0.001"
-                                min={20}
-                                max={400}
-                                required
-                                disabled={busy || !slot.win.windowOpen}
-                                value={slot.inputVal}
-                                onChange={(e) => slot.setInputVal(e.target.value)}
-                                placeholder={slot.placeholder}
-                                aria-label={slot.slotTitle}
-                                className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0B0D10] border border-white/[0.12] font-mono text-sm text-white tabular-nums disabled:opacity-40 focus:outline-none focus:border-[#FF8A00]"
-                              />
-                              <button
-                                type="submit"
-                                disabled={busy || !slot.win.windowOpen}
-                                className="min-h-[44px] px-4 rounded-xl bg-[#FF8A00] hover:bg-[#FF9E2C] disabled:opacity-40 text-[#0B0D10] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
-                              >
-                                Submit
-                              </button>
+                                <input
+                                  type="number"
+                                  step="0.001"
+                                  min={20}
+                                  max={400}
+                                  required
+                                  disabled={busy || !isMembershipActive || !slot.win.windowOpen}
+                                  value={slot.inputVal}
+                                  onChange={(e) => slot.setInputVal(e.target.value)}
+                                  placeholder={slot.placeholder}
+                                  aria-label={slot.slotTitle}
+                                  className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0B0D10] border border-white/[0.12] font-mono text-sm text-white tabular-nums disabled:opacity-40 focus:outline-none focus:border-[#FF8A00]"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={busy || !isMembershipActive || !slot.win.windowOpen}
+                                  className="min-h-[44px] px-4 rounded-xl bg-[#FF8A00] hover:bg-[#FF9E2C] disabled:opacity-40 text-[#0B0D10] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                                >
+                                  Submit
+                                </button>
                             </div>
                             <div className="flex items-center justify-between text-[11px] text-[#A1A8B3]">
                               <span>
@@ -1291,26 +1497,26 @@ export function MemberDashboard({ user, onLogout }: { user: AuthUser; onLogout: 
                         ) : (
                           <form onSubmit={(e) => handleSessionWeightSubmit(e, slot.sessionType)} className="space-y-2.5">
                             <div className="flex gap-2">
-                              <input
-                                type="number"
-                                step="0.001"
-                                min={20}
-                                max={400}
-                                required
-                                disabled={busy || !slot.win.windowOpen}
-                                value={slot.inputVal}
-                                onChange={(e) => slot.setInputVal(e.target.value)}
-                                placeholder={slot.placeholder}
-                                aria-label={slot.slotTitle}
-                                className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0B0D10] border border-white/[0.12] font-mono text-sm text-white tabular-nums disabled:opacity-40 focus:outline-none focus:border-[#FF8A00]"
-                              />
-                              <button
-                                type="submit"
-                                disabled={busy || !slot.win.windowOpen}
-                                className="min-h-[44px] px-4 rounded-xl bg-[#FF8A00] hover:bg-[#FF9E2C] disabled:opacity-40 text-[#0B0D10] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
-                              >
-                                Submit
-                              </button>
+                                <input
+                                  type="number"
+                                  step="0.001"
+                                  min={20}
+                                  max={400}
+                                  required
+                                  disabled={busy || !isMembershipActive || !slot.win.windowOpen}
+                                  value={slot.inputVal}
+                                  onChange={(e) => slot.setInputVal(e.target.value)}
+                                  placeholder={slot.placeholder}
+                                  aria-label={slot.slotTitle}
+                                  className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0B0D10] border border-white/[0.12] font-mono text-sm text-white tabular-nums disabled:opacity-40 focus:outline-none focus:border-[#FF8A00]"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={busy || !isMembershipActive || !slot.win.windowOpen}
+                                  className="min-h-[44px] px-4 rounded-xl bg-[#FF8A00] hover:bg-[#FF9E2C] disabled:opacity-40 text-[#0B0D10] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                                >
+                                  Submit
+                                </button>
                             </div>
                             <div className="flex items-center justify-between text-[11px] text-[#A1A8B3]">
                               <span>
@@ -1340,7 +1546,9 @@ export function MemberDashboard({ user, onLogout }: { user: AuthUser; onLogout: 
                   </div>
                   <h2 className="text-lg font-bold text-white mt-0.5">Today&apos;s Four Entries &amp; Progress</h2>
                 </div>
-                <span className="text-xs text-[#A1A8B3]">Append-only records owned by {clientId}</span>
+                <span className="text-xs text-[#A1A8B3]">
+                  {permanentClientId ? `Append-only records owned by ${permanentClientId}` : 'Append-only weight records (ID assigned on activation)'}
+                </span>
               </div>
 
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
@@ -1480,15 +1688,16 @@ export function MemberDashboard({ user, onLogout }: { user: AuthUser; onLogout: 
 
         {screen === 'payment' && (
           <MemberPaymentsTab
-            clientId={clientId}
+            clientId={permanentClientId}
             memberCode={data.member.member_code}
             memberName={data.member.full_name}
             currentMembership={cm}
+            renewalDue={canRenew}
             payments={data.payments}
             plans={data.plans}
             paymentMethods={data.paymentMethods}
             busy={busy}
-            onRenewSubmit={handleRenewSubmit}
+            onPaymentSubmit={handlePaymentSubmit}
           />
         )}
 
@@ -1496,6 +1705,7 @@ export function MemberDashboard({ user, onLogout }: { user: AuthUser; onLogout: 
           <MemberReviewsTab
             serverDate={data.serverDate}
             reviews={data.reviews}
+            membershipActive={isMembershipActive}
             busy={busy}
             onSubmitReview={handleReviewSubmit}
           />
@@ -1514,7 +1724,7 @@ export function MemberDashboard({ user, onLogout }: { user: AuthUser; onLogout: 
 
         {screen === 'settings' && (
           <MemberSettingsPage
-            clientId={clientId}
+            clientId={permanentClientId}
             email={data.member.email}
             accountStatus={data.member.account_status}
             preferences={data.member.preferences}

@@ -861,7 +861,7 @@ export function StaffDashboard({ user, onLogout }: { user: AuthUser; onLogout: (
                                 >
                                   {data.memberDirectoryForSessions.map((m) => (
                                     <option key={m.id} value={m.id}>
-                                      {m.client_id || m.member_code} — {m.full_name}
+                                      {m.client_id || 'Pending Payment'} — {m.full_name}
                                     </option>
                                   ))}
                                 </select>
@@ -892,7 +892,7 @@ export function StaffDashboard({ user, onLogout }: { user: AuthUser; onLogout: (
                               <div className="flex flex-wrap gap-2">
                                 {participants.map((p) => (
                                   <span key={p.id} className="text-xs font-mono bg-slate-100 px-2.5 py-1 rounded text-slate-800">
-                                    {p.client_id || p.member_code} · {p.full_name}
+                                    {p.client_id || 'Pending Payment'} · {p.full_name}
                                   </span>
                                 ))}
                               </div>
@@ -941,7 +941,7 @@ export function StaffDashboard({ user, onLogout }: { user: AuthUser; onLogout: (
                               }`}
                             >
                               <div>
-                                <div className="font-mono text-xs font-semibold text-amber-700">{m.clientId || m.memberCode}</div>
+                                <div className="font-mono text-xs font-semibold text-amber-700">{m.clientId || 'Pending Payment'}</div>
                                 <div className="text-sm font-semibold text-slate-900">{m.memberName}</div>
                               </div>
                               <div className="text-right font-mono text-xs tabular-nums">
@@ -969,7 +969,7 @@ export function StaffDashboard({ user, onLogout }: { user: AuthUser; onLogout: (
                         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
                           <div>
                             <div className="font-mono text-xs font-semibold text-amber-700">
-                              {selectedWeightMember.clientId || selectedWeightMember.memberCode}
+                              {selectedWeightMember.clientId || 'Pending Payment'}
                             </div>
                             <h3 className="text-lg font-bold text-slate-900">{selectedWeightMember.memberName}</h3>
                           </div>

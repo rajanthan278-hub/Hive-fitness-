@@ -6,6 +6,7 @@ import type { MemberReview } from '../../types/gym';
 interface MemberReviewsTabProps {
   serverDate: string;
   reviews: MemberReview[];
+  membershipActive: boolean;
   busy: boolean;
   onSubmitReview: (payload: {
     overallRating: number;
@@ -59,7 +60,7 @@ function StarPicker({
   );
 }
 
-export function MemberReviewsTab({ serverDate, reviews, busy, onSubmitReview }: MemberReviewsTabProps) {
+export function MemberReviewsTab({ serverDate, reviews, membershipActive, busy, onSubmitReview }: MemberReviewsTabProps) {
   const [overallRating, setOverallRating] = useState(5);
   const [overallFeedback, setOverallFeedback] = useState('');
   const [cleanlinessRating, setCleanlinessRating] = useState(5);
@@ -115,7 +116,11 @@ export function MemberReviewsTab({ serverDate, reviews, busy, onSubmitReview }: 
           </div>
         )}
 
-        {alreadyReviewedToday ? (
+        {!membershipActive ? (
+          <div className="p-4 rounded-xl bg-[#F59E0B]/15 border border-[#F59E0B]/40 text-xs text-[#F59E0B] font-medium">
+            Active membership required. Complete plan selection and payment verification to unlock gym reviews.
+          </div>
+        ) : alreadyReviewedToday ? (
           <div className="p-4 rounded-xl bg-[#202630] border border-white/[0.08] text-xs text-[#A1A8B3]">
             You have already submitted a gym review for <span className="font-mono text-white">{serverDate}</span>. You can submit another review tomorrow.
           </div>

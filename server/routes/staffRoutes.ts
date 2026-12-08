@@ -12,7 +12,7 @@ staffRouter.get('/dashboard', (req, res) => {
   const today = serverTodayDate();
 
   const staff = db
-    .prepare('SELECT id, staff_code, name, email, role_title, responsibilities, can_trainer_duties, is_active, created_at FROM staff_accounts WHERE id = ?')
+    .prepare('SELECT id, staff_code, name, email, role_title, responsibilities, can_trainer_duties, permissions_json, is_active, created_at FROM staff_accounts WHERE id = ?')
     .get(staffId) as {
     id: number;
     staff_code: string;
@@ -21,9 +21,12 @@ staffRouter.get('/dashboard', (req, res) => {
     role_title: string;
     responsibilities: string;
     can_trainer_duties: number;
+    permissions_json: string;
     is_active: number;
     created_at: string;
   };
+  const staffPerms = req.authUser!.permissions || [];
+  const canViewClientWeights = Boolean(staff.can_trainer_duties) || staffPerms.includes('client_weights');
 
   const activeSession = db
     .prepare("SELECT * FROM staff_attendance WHERE staff_id = ? AND status = 'CHECKED_IN' ORDER BY id DESC LIMIT 1")
@@ -62,7 +65,7 @@ staffRouter.get('/dashboard', (req, res) => {
     .all();
 
   // Common active member selector for flexible drop-in sessions (ONLY ID & Name, zero PII!)
-  const memberDirectoryForSessions = staff.can_trainer_duties
+  const memberDirectoryForSessions = canViewClientWeights || staffPerms.includes('batches')
     ? db
         .prepare(`
           SELECT m.id, m.member_code, m.client_id, m.full_name

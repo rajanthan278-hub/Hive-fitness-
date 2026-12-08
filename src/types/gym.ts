@@ -196,6 +196,8 @@ export function formatWeightSessionLabel(sessionType?: string): string {
   return WEIGHT_SESSION_LABELS[sessionType] || sessionType;
 }
 
+export type ReviewStatus = 'PUBLISHED' | 'REVIEWED' | 'FLAGGED' | 'HIDDEN';
+
 export interface MemberReview {
   id: number;
   member_id: number;
@@ -209,8 +211,52 @@ export interface MemberReview {
   equipment_rating: number;
   equipment_feedback: string;
   written_review: string;
+  status?: ReviewStatus;
+  admin_note?: string;
+  reviewed_at?: string | null;
   created_at: string;
 }
+
+export type AdminTier = 'SUPER_ADMIN' | 'MANAGER';
+
+export type AdminModuleKey =
+  | 'overview'
+  | 'members'
+  | 'staff'
+  | 'plans'
+  | 'payments'
+  | 'attendance'
+  | 'reviews'
+  | 'notifications'
+  | 'approvals'
+  | 'reports'
+  | 'profile'
+  | 'settings'
+  | 'security';
+
+export const ADMIN_PERMISSION_MODULES: Array<{ key: AdminModuleKey; label: string; description: string }> = [
+  { key: 'overview', label: 'Executive Dashboard', description: 'KPI summary, charts, expiry alerts, and recent activity' },
+  { key: 'members', label: 'Member Management', description: 'Create, edit, inspect, deactivate, and export members' },
+  { key: 'staff', label: 'Staff & Trainers', description: 'Manage staff/trainer accounts, permissions, batches, and attendance' },
+  { key: 'plans', label: 'Membership & Plans', description: 'Create/edit plans, manage renewals, and track expiring memberships' },
+  { key: 'payments', label: 'Payment Management', description: 'Verify payments, inspect receipts, issue refunds, and configure methods' },
+  { key: 'attendance', label: 'Attendance Management', description: 'Monitor daily member check-ins, access blocks, and exports' },
+  { key: 'reviews', label: 'Reviews & Feedback', description: 'View all client reviews, moderate status, and log admin responses' },
+  { key: 'notifications', label: 'Notifications', description: 'Send broadcasts, individual messages, and expiry reminders' },
+  { key: 'approvals', label: 'Approvals Queue', description: 'Approve or reject freezes, extensions, leaves, permissions, and corrections' },
+  { key: 'reports', label: 'Reports & Analytics', description: 'Generate date-filtered operational reports and CSV exports' },
+  { key: 'settings', label: 'Global Settings', description: 'Edit gym branding, hours, weight windows, terms, and privacy policy' },
+  { key: 'security', label: 'Security & Audit', description: 'Inspect login history, audit logs, and role permissions' },
+  { key: 'profile', label: 'Admin Profile', description: 'Update personal admin profile, photo, and password' },
+];
+
+export const STAFF_PERMISSION_MODULES: Array<{ key: string; label: string; description: string }> = [
+  { key: 'attendance_self', label: 'Self Attendance', description: 'Staff check-in and check-out tracking' },
+  { key: 'leave_requests', label: 'Leave Requests', description: 'Submit and track leave requests' },
+  { key: 'permission_requests', label: 'Short Permission Requests', description: 'Submit and track time-off permissions' },
+  { key: 'batches', label: 'Batch Management', description: 'Create flexible sessions and mark drop-in attendance' },
+  { key: 'client_weights', label: 'Client Weight Progress', description: 'Read-only access to member daily weight charts' },
+];
 
 export interface AuthUser {
   id: number;
@@ -219,6 +265,10 @@ export interface AuthUser {
   name: string;
   email: string;
   role: UserRole;
+  adminTier?: AdminTier;
+  permissions?: string[];
+  mobile?: string;
+  profilePhoto?: string;
   canTrainerDuties?: boolean;
   roleTitle?: string;
   onboardingStep?: 'MEDICAL' | 'TERMS' | 'PAYMENT' | 'COMPLETE';

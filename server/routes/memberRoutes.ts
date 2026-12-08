@@ -6,6 +6,7 @@ import {
   gymCurrentHHMM,
   isTimeInWindow,
   logActivity,
+  nextClientId,
   nextSequentialCode,
   serverNowISO,
   serverTodayDate,
@@ -69,7 +70,26 @@ memberRouter.get('/dashboard', (req, res) => {
     `)
     .all(memberId) as Array<Record<string, unknown>>;
 
-  const activeOrLatestMembership = memberships[0] ?? null;
+  const payments = db
+    .prepare(`
+      SELECT p.*, mp.name as plan_name, r.receipt_number, r.issued_at as receipt_issued_at, r.details_json as receipt_details_json
+      FROM payments p
+      JOIN membership_plans mp ON mp.id = p.plan_id
+      LEFT JOIN receipts r ON r.payment_id = p.id
+      WHERE p.member_id = ?
+      ORDER BY p.id DESC
+    `)
+    .all(memberId) as Array<Record<string, unknown>>;
+
+  const hasPaidPayment = payments.some((p) => p.payment_status === 'PAID');
+  const latestPaymentForMembership = memberships[0]
+    ? payments.find((p) => Number(p.membership_id) === Number(memberships[0].id))
+    : undefined;
+  const activeOrLatestMembership =
+    memberships[0] &&
+    !(memberships[0].status === 'EXPIRED' && !hasPaidPayment && latestPaymentForMembership?.payment_status === 'FAILED')
+      ? memberships[0]
+      : null;
 
   const reminderDays = Number(getSetting('renewal_reminder_days', '7')) || 7;
   let renewalReminder: { show: boolean; daysRemaining: number; message: string } | null = null;
@@ -88,17 +108,6 @@ memberRouter.get('/dashboard', (req, res) => {
       };
     }
   }
-
-  const payments = db
-    .prepare(`
-      SELECT p.*, mp.name as plan_name, r.receipt_number, r.issued_at as receipt_issued_at, r.details_json as receipt_details_json
-      FROM payments p
-      JOIN membership_plans mp ON mp.id = p.plan_id
-      LEFT JOIN receipts r ON r.payment_id = p.id
-      WHERE p.member_id = ?
-      ORDER BY p.id DESC
-    `)
-    .all(memberId);
 
   const renewals = db
     .prepare(`
@@ -559,12 +568,21 @@ memberRouter.post('/payment', (req, res) => {
       );
     const paymentId = Number(payRes.lastInsertRowid);
 
+    const memberAcct = db
+      .prepare('SELECT client_id FROM member_accounts WHERE id = ?')
+      .get(memberId) as { client_id: string | null } | undefined;
+    let assignedClientId = memberAcct?.client_id || null;
+    if (shouldActivateNow && !assignedClientId) {
+      assignedClientId = nextClientId();
+      db.prepare('UPDATE member_accounts SET client_id = ?, updated_at = ? WHERE id = ?').run(assignedClientId, now, memberId);
+    }
+
     let receiptNumber: string | null = null;
     if (instantPaid) {
       receiptNumber = nextSequentialCode('RECEIPT');
       const detailsJson = JSON.stringify({
         receiptNumber,
-        clientId: req.authUser!.clientId || req.authUser!.code,
+        clientId: assignedClientId || 'Pending Verification',
         memberCode: req.authUser!.code,
         memberName: req.authUser!.name,
         planName: plan.name,
@@ -608,11 +626,11 @@ memberRouter.post('/payment', (req, res) => {
 
     logActivity({
       userName: req.authUser!.name,
-      userIdCode: req.authUser!.code,
+      userIdCode: assignedClientId || req.authUser!.code,
       userRole: 'MEMBER',
       actionPerformed: isRenewal ? 'Member renewed membership' : 'Member completed payment',
       previousValue: prevMembership ? `${prevMembership.status} (exp ${prevMembership.expiry_date})` : 'None',
-      updatedValue: `${plan.name} · ${payStatus} · ₹${plan.price.toFixed(2)} (${method.name})`,
+      updatedValue: `${plan.name} · ${payStatus} · ₹${plan.price.toFixed(2)} (${method.name})${assignedClientId ? ` · ID ${assignedClientId}` : ''}`,
       relatedRecordId: receiptNumber ?? `PAY-${paymentId}`,
     });
 
@@ -623,6 +641,7 @@ memberRouter.post('/payment', (req, res) => {
       membershipStatus,
       receiptNumber,
       expiryDate,
+      clientId: assignedClientId,
     });
   } catch (err) {
     try {
@@ -711,7 +730,18 @@ memberRouter.post('/attendance/check-out', (req, res) => {
 });
 
 memberRouter.post('/weight', (req, res) => {
+  syncExpiredMemberships();
   const memberId = req.authUser!.id;
+  const activeMembership = db
+    .prepare('SELECT status, expiry_date FROM member_memberships WHERE member_id = ? ORDER BY id DESC LIMIT 1')
+    .get(memberId) as { status: string; expiry_date: string } | undefined;
+  const todayCheck = serverTodayDate();
+  if (!activeMembership || activeMembership.status !== 'ACTIVE' || activeMembership.expiry_date < todayCheck) {
+    res.status(403).json({
+      error: 'Active membership required. Complete payment verification to unlock daily weight tracking.',
+    });
+    return;
+  }
   const weightKg = Number(req.body?.weightKg);
   const sessionType = typeof req.body?.sessionType === 'string' ? req.body.sessionType.trim().toUpperCase() : '';
 
@@ -982,7 +1012,18 @@ memberRouter.post('/extension-request', (req, res) => {
 });
 
 memberRouter.post('/reviews', (req, res) => {
+  syncExpiredMemberships();
   const memberId = req.authUser!.id;
+  const activeMembership = db
+    .prepare('SELECT status, expiry_date FROM member_memberships WHERE member_id = ? ORDER BY id DESC LIMIT 1')
+    .get(memberId) as { status: string; expiry_date: string } | undefined;
+  const todayCheck = serverTodayDate();
+  if (!activeMembership || activeMembership.status !== 'ACTIVE' || activeMembership.expiry_date < todayCheck) {
+    res.status(403).json({
+      error: 'Active membership required. Complete payment verification to submit gym reviews.',
+    });
+    return;
+  }
   const overallRating = Number(req.body?.overallRating);
   const cleanlinessRating = Number(req.body?.cleanlinessRating ?? overallRating);
   const trainerRating = Number(req.body?.trainerRating ?? overallRating);

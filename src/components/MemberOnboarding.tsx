@@ -158,7 +158,7 @@ export function MemberOnboarding({ user, onComplete, onLogout }: MemberOnboardin
                 : 'text-amber-800 bg-amber-50 border-amber-200'
             }`}
           >
-            {user.clientId || user.code}
+            {user.clientId || 'ID Pending Payment'}
           </span>
         </div>
         <div className="flex items-center gap-4 shrink-0">
@@ -232,7 +232,7 @@ export function MemberOnboarding({ user, onComplete, onLogout }: MemberOnboardin
               <div>
                 <h1 className="font-display text-3xl font-bold text-slate-900">Member Medical Questionnaire</h1>
                 <p className="text-sm text-slate-600 mt-1">
-                  Your Client ID <span className="font-mono font-semibold text-slate-900">{user.clientId || user.code}</span> has been assigned. Please answer all 10 health screening questions before proceeding.
+                  Your account registration is in progress. Your permanent Member ID will be generated after plan selection and payment verification inside the app. Please answer all 10 health screening questions before proceeding.
                 </p>
               </div>
               <ShieldCheck className="w-6 h-6 text-amber-600 shrink-0" />

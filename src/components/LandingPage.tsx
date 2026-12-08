@@ -6,17 +6,25 @@ import { PWAInstallButton } from './PWAControls';
 interface LandingPageProps {
   plans: MembershipPlan[];
   gymHours: { open: string; close: string };
+  gymBrand?: {
+    name: string;
+    tagline?: string;
+    phone?: string;
+    email?: string;
+    address?: string;
+  };
   onOpenPortal: (mode?: 'login' | 'register') => void;
 }
 
-export function LandingPage({ plans, gymHours, onOpenPortal }: LandingPageProps) {
+export function LandingPage({ plans, gymHours, gymBrand, onOpenPortal }: LandingPageProps) {
+  const brandName = gymBrand?.name?.trim() || 'HIVE FITNESS';
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
       {/* Top Bar Contract: 3 exact zones */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <a href="#top" className="font-display text-2xl font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
-            HIVE FITNESS
+            {brandName}
           </a>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
@@ -285,8 +293,13 @@ export function LandingPage({ plans, gymHours, onOpenPortal }: LandingPageProps)
 
       <footer className="mt-auto border-t border-slate-200 bg-slate-950 text-slate-400 py-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-          <span className="font-display text-base font-bold text-white tracking-tight">HIVE FITNESS</span>
-          <span>Hours: {gymHours.open} – {gymHours.close} · Server-Verified Operations</span>
+          <span className="font-display text-base font-bold text-white tracking-tight">{brandName}</span>
+          <span>
+            Hours: {gymHours.open} – {gymHours.close}
+            {gymBrand?.phone ? ` · ${gymBrand.phone}` : ''}
+            {gymBrand?.email ? ` · ${gymBrand.email}` : ''}
+            {' · Server-Verified Operations'}
+          </span>
         </div>
       </footer>
     </div>

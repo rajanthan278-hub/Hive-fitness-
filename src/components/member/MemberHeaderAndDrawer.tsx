@@ -32,7 +32,7 @@ interface HeaderDrawerProps {
   activeScreen: MemberScreen;
   onNavigate: (screen: MemberScreen) => void;
   memberName: string;
-  clientId: string;
+  clientId: string | null;
   profilePhoto: string;
   planName: string;
   expiryDate: string | null;
@@ -118,7 +118,9 @@ export function MemberHeaderAndDrawer({
             <div className="font-display text-lg sm:text-xl font-bold tracking-wide text-white leading-none truncate">
               HIVE <span className="text-[#FF8A00]">FITNESS</span>
             </div>
-            <div className="text-[11px] font-mono text-[#A1A8B3] tabular-nums truncate mt-0.5">{clientId}</div>
+            <div className="text-[11px] font-mono text-[#A1A8B3] tabular-nums truncate mt-0.5">
+              {clientId || 'ID Pending Payment'}
+            </div>
           </div>
 
           <button
@@ -209,14 +211,16 @@ export function MemberHeaderAndDrawer({
                   )}
                   <div className="min-w-0">
                     <div className="font-semibold text-white truncate">{memberName}</div>
-                    <div className="font-mono text-xs text-[#FF8A00] font-semibold tabular-nums">{clientId}</div>
+                    <div className="font-mono text-xs text-[#FF8A00] font-semibold tabular-nums">
+                      {clientId || 'ID Pending Payment'}
+                    </div>
                   </div>
                 </div>
 
                 <div className="pt-3 border-t border-white/[0.08] space-y-1.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[#A1A8B3]">Package</span>
-                    <span className="text-white font-semibold truncate">{planName || 'Pending'}</span>
+                    <span className="text-white font-semibold truncate">{planName || 'No Active Plan'}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[#A1A8B3]">Expiry Date</span>

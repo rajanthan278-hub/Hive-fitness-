@@ -80,7 +80,7 @@ export function MemberProfilePage({
   const [photo, setPhoto] = useState(member.profile_photo || '');
   const [photoErr, setPhotoErr] = useState('');
 
-  const clientId = member.client_id || member.member_code;
+  const clientId = member.client_id || 'Pending Payment Verification';
 
   async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     setPhotoErr('');
@@ -118,7 +118,7 @@ export function MemberProfilePage({
             <div>
               <h2 className="text-xl font-bold text-white">{member.full_name}</h2>
               <div className="text-xs font-mono text-[#FF8A00] font-semibold mt-0.5 tabular-nums">
-                Client ID: {clientId}
+                Member ID: {clientId}
               </div>
               <div className="text-xs text-[#A1A8B3] mt-0.5">
                 {member.email} · Joined {member.created_at.slice(0, 10)}
@@ -151,7 +151,7 @@ export function MemberProfilePage({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-white/[0.08]">
           <div className="p-3 rounded-xl bg-[#202630]">
             <div className="text-[11px] text-[#A1A8B3] flex items-center gap-1">
-              <Lock className="w-3 h-3" /> Client ID
+              <Lock className="w-3 h-3" /> Member ID
             </div>
             <div className="font-mono text-sm font-bold text-[#FF8A00] mt-1 tabular-nums">{clientId}</div>
           </div>
@@ -238,7 +238,7 @@ export function MemberSettingsPage({
   onSavePreferences,
   onLogout,
 }: {
-  clientId: string;
+  clientId: string | null;
   email: string;
   accountStatus: string;
   preferences: Record<string, boolean>;
@@ -263,8 +263,8 @@ export function MemberSettingsPage({
 
         <div className="grid sm:grid-cols-3 gap-3 text-xs">
           <div className="p-3.5 rounded-xl bg-[#202630]">
-            <div className="text-[#A1A8B3]">Client ID</div>
-            <div className="font-mono font-bold text-[#FF8A00] mt-1 tabular-nums">{clientId}</div>
+            <div className="text-[#A1A8B3]">Member ID</div>
+            <div className="font-mono font-bold text-[#FF8A00] mt-1 tabular-nums">{clientId || 'Pending Payment Verification'}</div>
           </div>
           <div className="p-3.5 rounded-xl bg-[#202630]">
             <div className="text-[#A1A8B3]">Registered Email</div>

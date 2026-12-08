@@ -1,0 +1,489 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Building2, Clock, CreditCard, FileText, Plus, Save, Scale, Shield } from 'lucide-react';
+import { apiFetch } from '../../lib/api';
+import type { PaymentMethodConfig } from '../../types/gym';
+import {
+  CMD_BTN_PRIMARY,
+  CMD_BTN_SECONDARY,
+  CMD_CARD,
+  CMD_INPUT,
+  CMD_LABEL,
+  CMD_SUBCARD,
+  type SensitiveConfirmState,
+} from './adminTypes';
+
+export interface AdminSettingsPayload {
+  settings: Record<string, string>;
+  paymentMethods: PaymentMethodConfig[];
+}
+
+interface AdminSettingsTabProps {
+  data: AdminSettingsPayload;
+  busy: boolean;
+  setBusy: (b: boolean) => void;
+  onFeedback: (type: 'ok' | 'err', text: string) => void;
+  onRefresh: () => Promise<void>;
+  onGlobalSettingsUpdated?: () => Promise<void>;
+  requestConfirm: (state: SensitiveConfirmState) => void;
+}
+
+const SETTING_FIELDS = [
+  'gym_name',
+  'gym_tagline',
+  'gym_phone',
+  'gym_email',
+  'gym_address',
+  'gym_open_time',
+  'gym_close_time',
+  'gym_timezone_offset_minutes',
+  'renewal_reminder_days',
+  'auto_activate_verified_payment',
+  'expiry_reminder_enabled',
+  'auto_review_publish',
+  'morning_in_weight_start',
+  'morning_in_weight_end',
+  'morning_out_weight_start',
+  'morning_out_weight_end',
+  'evening_in_weight_start',
+  'evening_in_weight_end',
+  'evening_out_weight_start',
+  'evening_out_weight_end',
+  'terms_and_conditions_text',
+  'privacy_policy_text',
+] as const;
+
+export function AdminSettingsTab({
+  data,
+  busy,
+  setBusy,
+  onFeedback,
+  onRefresh,
+  onGlobalSettingsUpdated,
+  requestConfirm,
+}: AdminSettingsTabProps) {
+  const [form, setForm] = useState<Record<string, string>>({});
+  const [newMethodName, setNewMethodName] = useState('');
+  const [newMethodInstructions, setNewMethodInstructions] = useState('');
+  const [newMethodVerify, setNewMethodVerify] = useState(true);
+
+  useEffect(() => {
+    const next: Record<string, string> = {};
+    for (const k of SETTING_FIELDS) {
+      next[k] = data.settings[k] ?? '';
+    }
+    setForm(next);
+  }, [data.settings]);
+
+  const setVal = (key: string, value: string) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+  };
+
+  function handleSaveSettings(e: FormEvent) {
+    e.preventDefault();
+    requestConfirm({
+      title: 'Apply Global Gym Settings',
+      message:
+        'Updating gym hours, weight entry submission windows, automation rules, or legal policies will take effect immediately across Member, Staff, and Public portals.',
+      confirmLabel: 'Save Global Settings',
+      tone: 'warning',
+      onConfirm: async () => {
+        setBusy(true);
+        try {
+          await apiFetch('/api/admin/settings', {
+            method: 'PATCH',
+            body: JSON.stringify(form),
+          });
+          onFeedback('ok', 'Global gym settings, weight windows, and policies saved.');
+          await onRefresh();
+          if (onGlobalSettingsUpdated) await onGlobalSettingsUpdated();
+        } catch (err) {
+          onFeedback('err', err instanceof Error ? err.message : 'Failed to save settings');
+        } finally {
+          setBusy(false);
+        }
+      },
+    });
+  }
+
+  async function togglePaymentMethod(pm: PaymentMethodConfig, patch: Partial<{ isActive: boolean; requiresVerification: boolean }>) {
+    setBusy(true);
+    try {
+      await apiFetch(`/api/admin/payment-methods/${pm.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      onFeedback('ok', `Updated payment method "${pm.name}".`);
+      await onRefresh();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Failed to update payment method');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleAddPaymentMethod(e: FormEvent) {
+    e.preventDefault();
+    if (newMethodName.trim().length < 2) return;
+    setBusy(true);
+    try {
+      await apiFetch('/api/admin/payment-methods', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: newMethodName.trim(),
+          instructions: newMethodInstructions.trim(),
+          requiresVerification: newMethodVerify,
+        }),
+      });
+      setNewMethodName('');
+      setNewMethodInstructions('');
+      onFeedback('ok', 'Payment method added.');
+      await onRefresh();
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Failed to add payment method');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <form onSubmit={handleSaveSettings} className="space-y-6">
+        {/* Branding & Contact */}
+        <div className={`${CMD_CARD} p-6 space-y-4`}>
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/[0.08]">
+            <div className="flex items-center gap-2.5">
+              <Building2 className="w-4 h-4 text-[#FF8A00]" />
+              <div>
+                <h3 className="text-sm font-semibold text-white">Gym Identity &amp; Contact Information</h3>
+                <p className="text-xs text-slate-400">Displayed on landing pages, headers, and payment receipts</p>
+              </div>
+            </div>
+            <button type="submit" disabled={busy} className={CMD_BTN_PRIMARY}>
+              <span className="inline-flex items-center gap-1.5">
+                <Save className="w-3.5 h-3.5" /> Save All Settings
+              </span>
+            </button>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div>
+              <label className={CMD_LABEL}>Gym Brand Name</label>
+              <input
+                type="text"
+                value={form.gym_name || ''}
+                onChange={(e) => setVal('gym_name', e.target.value)}
+                placeholder="HIVE FITNESS"
+                className={CMD_INPUT}
+              />
+            </div>
+            <div>
+              <label className={CMD_LABEL}>Tagline</label>
+              <input
+                type="text"
+                value={form.gym_tagline || ''}
+                onChange={(e) => setVal('gym_tagline', e.target.value)}
+                placeholder="Strength · Conditioning · Verified Member Tracking"
+                className={CMD_INPUT}
+              />
+            </div>
+            <div>
+              <label className={CMD_LABEL}>Support Phone</label>
+              <input
+                type="text"
+                value={form.gym_phone || ''}
+                onChange={(e) => setVal('gym_phone', e.target.value)}
+                placeholder="+91 98765 43210"
+                className={CMD_INPUT}
+              />
+            </div>
+            <div>
+              <label className={CMD_LABEL}>Support Email</label>
+              <input
+                type="email"
+                value={form.gym_email || ''}
+                onChange={(e) => setVal('gym_email', e.target.value)}
+                placeholder="support@hivefitness.in"
+                className={CMD_INPUT}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={CMD_LABEL}>Club Address</label>
+              <input
+                type="text"
+                value={form.gym_address || ''}
+                onChange={(e) => setVal('gym_address', e.target.value)}
+                placeholder="Street, City, PIN"
+                className={CMD_INPUT}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Operating Hours & Automation Rules */}
+        <div className={`${CMD_CARD} p-6 space-y-4`}>
+          <div className="flex items-center gap-2.5 pb-3 border-b border-white/[0.08]">
+            <Clock className="w-4 h-4 text-[#FF8A00]" />
+            <div>
+              <h3 className="text-sm font-semibold text-white">Operating Hours, Timezone &amp; Automation</h3>
+              <p className="text-xs text-slate-400">Server clock enforcement and renewal notification lead days</p>
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label className={CMD_LABEL}>Opening Time (HH:MM)</label>
+              <input
+                type="time"
+                value={form.gym_open_time || '05:30'}
+                onChange={(e) => setVal('gym_open_time', e.target.value)}
+                className={CMD_INPUT}
+              />
+            </div>
+            <div>
+              <label className={CMD_LABEL}>Closing Time (HH:MM)</label>
+              <input
+                type="time"
+                value={form.gym_close_time || '22:30'}
+                onChange={(e) => setVal('gym_close_time', e.target.value)}
+                className={CMD_INPUT}
+              />
+            </div>
+            <div>
+              <label className={CMD_LABEL}>Timezone Offset (Minutes)</label>
+              <input
+                type="number"
+                min={-720}
+                max={840}
+                value={form.gym_timezone_offset_minutes || '330'}
+                onChange={(e) => setVal('gym_timezone_offset_minutes', e.target.value)}
+                className={CMD_INPUT}
+              />
+            </div>
+            <div>
+              <label className={CMD_LABEL}>Expiry Reminder Window (Days)</label>
+              <input
+                type="number"
+                min={1}
+                max={90}
+                value={form.renewal_reminder_days || '7'}
+                onChange={(e) => setVal('renewal_reminder_days', e.target.value)}
+                className={CMD_INPUT}
+              />
+            </div>
+          </div>
+
+          <div className="grid md:grid-cols-3 gap-3 pt-2">
+            {[
+              {
+                key: 'auto_activate_verified_payment',
+                label: 'Auto-Activate Verified Payments',
+                desc: 'Immediately activate plans paid via instant methods',
+              },
+              {
+                key: 'expiry_reminder_enabled',
+                label: 'Membership Expiry Reminders',
+                desc: 'Allow automated & one-click expiry alert reminders',
+              },
+              {
+                key: 'auto_review_publish',
+                label: 'Auto-Publish Member Reviews',
+                desc: 'Show client-submitted reviews in Admin Reviews immediately',
+              },
+            ].map((tog) => {
+              const checked = (form[tog.key] || 'true') === 'true';
+              return (
+                <label
+                  key={tog.key}
+                  className={`${CMD_SUBCARD} p-3.5 flex items-start justify-between gap-3 cursor-pointer`}
+                >
+                  <div>
+                    <div className="text-xs font-semibold text-white">{tog.label}</div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">{tog.desc}</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => setVal(tog.key, e.target.checked ? 'true' : 'false')}
+                    className="mt-0.5 w-4 h-4 accent-[#FF8A00] cursor-pointer"
+                  />
+                </label>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Four Daily Weight Submission Windows */}
+        <div className={`${CMD_CARD} p-6 space-y-4`}>
+          <div className="flex items-center gap-2.5 pb-3 border-b border-white/[0.08]">
+            <Scale className="w-4 h-4 text-[#FF8A00]" />
+            <div>
+              <h3 className="text-sm font-semibold text-white">Four Daily Weight Entry Windows</h3>
+              <p className="text-xs text-slate-400">
+                Server-enforced active submission hours for Morning IN/OUT and Evening IN/OUT entries
+              </p>
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              { label: '1. Morning IN (Pre-Workout)', startKey: 'morning_in_weight_start', endKey: 'morning_in_weight_end' },
+              { label: '2. Morning OUT (Post-Workout)', startKey: 'morning_out_weight_start', endKey: 'morning_out_weight_end' },
+              { label: '3. Evening IN (Pre-Workout)', startKey: 'evening_in_weight_start', endKey: 'evening_in_weight_end' },
+              { label: '4. Evening OUT (Post-Workout)', startKey: 'evening_out_weight_start', endKey: 'evening_out_weight_end' },
+            ].map((win) => (
+              <div key={win.startKey} className={`${CMD_SUBCARD} p-4 space-y-3`}>
+                <div className="text-xs font-semibold text-amber-300">{win.label}</div>
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">Opens</label>
+                  <input
+                    type="time"
+                    value={form[win.startKey] || '05:00'}
+                    onChange={(e) => setVal(win.startKey, e.target.value)}
+                    className={CMD_INPUT}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">Closes</label>
+                  <input
+                    type="time"
+                    value={form[win.endKey] || '12:00'}
+                    onChange={(e) => setVal(win.endKey, e.target.value)}
+                    className={CMD_INPUT}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Terms & Privacy Policy */}
+        <div className={`${CMD_CARD} p-6 space-y-4`}>
+          <div className="flex items-center gap-2.5 pb-3 border-b border-white/[0.08]">
+            <FileText className="w-4 h-4 text-[#FF8A00]" />
+            <div>
+              <h3 className="text-sm font-semibold text-white">Terms &amp; Conditions and Privacy Policy</h3>
+              <p className="text-xs text-slate-400">Club policies displayed during client onboarding and registration</p>
+            </div>
+          </div>
+
+          <div className="grid lg:grid-cols-2 gap-4">
+            <div>
+              <label className={CMD_LABEL}>Terms &amp; Conditions Summary</label>
+              <textarea
+                rows={4}
+                value={form.terms_and_conditions_text || ''}
+                onChange={(e) => setVal('terms_and_conditions_text', e.target.value)}
+                className={CMD_INPUT}
+              />
+            </div>
+            <div>
+              <label className={CMD_LABEL}>Privacy Policy Summary</label>
+              <textarea
+                rows={4}
+                value={form.privacy_policy_text || ''}
+                onChange={(e) => setVal('privacy_policy_text', e.target.value)}
+                className={CMD_INPUT}
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-2 border-t border-white/[0.06]">
+            <button type="submit" disabled={busy} className={CMD_BTN_PRIMARY}>
+              <span className="inline-flex items-center gap-1.5">
+                <Save className="w-3.5 h-3.5" /> Save Global Configuration
+              </span>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      {/* Payment Methods Configuration */}
+      <div className={`${CMD_CARD} p-6 space-y-4`}>
+        <div className="flex items-center gap-2.5 pb-3 border-b border-white/[0.08]">
+          <CreditCard className="w-4 h-4 text-[#FF8A00]" />
+          <div>
+            <h3 className="text-sm font-semibold text-white">Accepted Payment Methods &amp; Verification Rules</h3>
+            <p className="text-xs text-slate-400">Control which payment options members can choose and whether Admin sign-off is required</p>
+          </div>
+        </div>
+
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {data.paymentMethods.map((pm) => (
+            <div key={pm.id} className={`${CMD_SUBCARD} p-4 space-y-3`}>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-white">{pm.name}</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">{pm.instructions || 'Standard payment channel'}</div>
+                </div>
+                <span className={`font-mono text-[11px] font-semibold ${pm.is_active ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  {pm.is_active ? 'ACTIVE' : 'DISABLED'}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06] text-[11px]">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => togglePaymentMethod(pm, { isActive: !pm.is_active })}
+                  className={CMD_BTN_SECONDARY}
+                >
+                  {pm.is_active ? 'Disable' : 'Enable'}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => togglePaymentMethod(pm, { requiresVerification: !pm.requires_verification })}
+                  className="inline-flex items-center gap-1 text-amber-300 hover:text-amber-200 font-medium cursor-pointer"
+                >
+                  <Shield className="w-3 h-3" />
+                  {pm.requires_verification ? 'Requires Verification' : 'Instant Activation'}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <form onSubmit={handleAddPaymentMethod} className="grid sm:grid-cols-12 gap-3 pt-3 border-t border-white/[0.06] items-end">
+          <div className="sm:col-span-3">
+            <label className={CMD_LABEL}>New Method Name</label>
+            <input
+              type="text"
+              value={newMethodName}
+              onChange={(e) => setNewMethodName(e.target.value)}
+              placeholder="e.g. Razorpay QR"
+              className={CMD_INPUT}
+            />
+          </div>
+          <div className="sm:col-span-5">
+            <label className={CMD_LABEL}>Member Instructions</label>
+            <input
+              type="text"
+              value={newMethodInstructions}
+              onChange={(e) => setNewMethodInstructions(e.target.value)}
+              placeholder="Enter UTR / receipt note..."
+              className={CMD_INPUT}
+            />
+          </div>
+          <div className="sm:col-span-2 flex items-center gap-2 pb-2">
+            <input
+              id="pm-verify-chk"
+              type="checkbox"
+              checked={newMethodVerify}
+              onChange={(e) => setNewMethodVerify(e.target.checked)}
+              className="w-4 h-4 accent-[#FF8A00]"
+            />
+            <label htmlFor="pm-verify-chk" className="text-xs text-slate-300">
+              Admin Verify
+            </label>
+          </div>
+          <div className="sm:col-span-2">
+            <button type="submit" disabled={busy || newMethodName.trim().length < 2} className={`${CMD_BTN_PRIMARY} w-full`}>
+              <span className="inline-flex items-center justify-center gap-1">
+                <Plus className="w-3.5 h-3.5" /> Add Method
+              </span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

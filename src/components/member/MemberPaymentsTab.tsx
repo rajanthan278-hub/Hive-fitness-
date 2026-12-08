@@ -17,7 +17,7 @@ interface PaymentRecord {
 }
 
 interface MemberPaymentsTabProps {
-  clientId: string;
+  clientId: string | null;
   memberCode: string;
   memberName: string;
   currentMembership: {
@@ -27,15 +27,17 @@ interface MemberPaymentsTabProps {
     status: string;
     price?: number;
   } | null;
+  renewalDue: boolean;
   payments: PaymentRecord[];
   plans: MembershipPlan[];
   paymentMethods: PaymentMethodConfig[];
   busy: boolean;
-  onRenewSubmit: (payload: {
+  onPaymentSubmit: (payload: {
     planId: number;
     paymentMethodId: number;
     transactionRef: string;
     providerConfirmed: boolean;
+    isRenewal: boolean;
   }) => Promise<boolean>;
 }
 
@@ -44,13 +46,16 @@ export function MemberPaymentsTab({
   memberCode,
   memberName,
   currentMembership,
+  renewalDue,
   payments,
   plans,
   paymentMethods,
   busy,
-  onRenewSubmit,
+  onPaymentSubmit,
 }: MemberPaymentsTabProps) {
-  const [showRenew, setShowRenew] = useState(false);
+  const isNewActivation = !currentMembership || currentMembership.status === 'PENDING_PAYMENT';
+  const showRenewButton = Boolean(currentMembership && (currentMembership.status === 'EXPIRED' || (currentMembership.status === 'ACTIVE' && renewalDue)));
+  const [showCheckout, setShowCheckout] = useState(!currentMembership);
   const [renewPlanId, setRenewPlanId] = useState<number>(plans[0]?.id ?? 0);
   const [renewMethodId, setRenewMethodId] = useState<number>(paymentMethods[0]?.id ?? 0);
   const [renewTxRef, setRenewTxRef] = useState('');
@@ -99,14 +104,15 @@ export function MemberPaymentsTab({
     const pid = renewPlanId || plans[0]?.id;
     const mid = renewMethodId || paymentMethods[0]?.id;
     if (!pid || !mid) return;
-    const ok = await onRenewSubmit({
+    const ok = await onPaymentSubmit({
       planId: pid,
       paymentMethodId: mid,
       transactionRef: renewTxRef,
       providerConfirmed: renewConfirmed,
+      isRenewal: !isNewActivation,
     });
     if (ok) {
-      setShowRenew(false);
+      setShowCheckout(false);
       setRenewTxRef('');
       setRenewConfirmed(false);
     }
@@ -121,20 +127,31 @@ export function MemberPaymentsTab({
             <div className="text-xs font-semibold uppercase tracking-wider text-[#FF8A00]">Billing &amp; Membership Fees</div>
             <h2 className="text-xl font-bold text-white mt-0.5">Payment Summary</h2>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowRenew((s) => !s)}
-            className="min-h-[44px] px-4 rounded-xl bg-[#FF8A00] hover:bg-[#FF9E2C] text-[#0B0D10] text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0"
-          >
-            <RefreshCw className="w-4 h-4" />
-            {showRenew ? 'Close Renewal' : 'Renew Membership'}
-          </button>
+          {!currentMembership ? (
+            <button
+              type="button"
+              onClick={() => setShowCheckout((s) => !s)}
+              className="min-h-[44px] px-4 rounded-xl bg-[#FF8A00] hover:bg-[#FF9E2C] text-[#0B0D10] text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+            >
+              <CreditCard className="w-4 h-4" />
+              {showCheckout ? 'Hide Plans' : 'Select Plan & Pay'}
+            </button>
+          ) : showRenewButton ? (
+            <button
+              type="button"
+              onClick={() => setShowCheckout((s) => !s)}
+              className="min-h-[44px] px-4 rounded-xl bg-[#FF8A00] hover:bg-[#FF9E2C] text-[#0B0D10] text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className="w-4 h-4" />
+              {showCheckout ? 'Close Renewal' : 'Renew Membership'}
+            </button>
+          ) : null}
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
           <div className="p-3.5 rounded-xl bg-[#202630] border border-white/[0.06]">
             <div className="text-xs text-[#A1A8B3]">Current Package</div>
-            <div className="mt-1 text-sm font-bold text-white truncate">{currentMembership?.plan_name || 'No Plan'}</div>
+            <div className="mt-1 text-sm font-bold text-white truncate">{currentMembership?.plan_name || 'No Active Plan'}</div>
             <div className="mt-0.5 font-mono text-xs text-[#FF8A00] tabular-nums">{formatINR(summary.currentPlanPrice)}</div>
           </div>
 
@@ -185,13 +202,21 @@ export function MemberPaymentsTab({
         </div>
       </div>
 
-      {/* Membership Renewal Form */}
-      {showRenew && (
+      {/* Membership Checkout / Renewal Form */}
+      {showCheckout && (
         <form onSubmit={handleRenew} className="rounded-2xl bg-[#171B22] border border-[#FF8A00]/40 p-5 space-y-5">
           <div>
-            <h3 className="text-base font-bold text-white">Select Renewal Package</h3>
+            <h3 className="text-base font-bold text-white">
+              {isNewActivation ? 'Select Membership Plan' : 'Select Renewal Package'}
+            </h3>
             <p className="text-xs text-[#A1A8B3] mt-0.5">
-              Client ID <span className="font-mono text-[#FF8A00]">{clientId}</span> · Active plans automatically extend after your current expiry date.
+              {clientId ? (
+                <>
+                  Member ID <span className="font-mono text-[#FF8A00]">{clientId}</span> · Active plans automatically extend after your current expiry date.
+                </>
+              ) : (
+                'Permanent Member ID and gym access activate immediately after payment verification.'
+              )}
             </p>
           </div>
 
@@ -286,7 +311,13 @@ export function MemberPaymentsTab({
             disabled={busy}
             className="w-full min-h-[48px] px-4 rounded-xl bg-[#FF8A00] hover:bg-[#FF9E2C] disabled:opacity-50 text-[#0B0D10] text-sm font-bold cursor-pointer transition-colors"
           >
-            {busy ? 'Processing Payment...' : `Pay ${formatINR(activePlan?.price ?? 0)} & Renew`}
+            {busy
+              ? 'Processing Payment...'
+              : activeMethod?.requires_verification === 1
+              ? `Submit ${formatINR(activePlan?.price ?? 0)} for Verification`
+              : isNewActivation
+              ? `Pay ${formatINR(activePlan?.price ?? 0)} & Activate Membership`
+              : `Pay ${formatINR(activePlan?.price ?? 0)} & Renew`}
           </button>
         </form>
       )}
@@ -340,7 +371,7 @@ export function MemberPaymentsTab({
                           } else {
                             setSelectedReceipt({
                               receiptNumber: p.receipt_number,
-                              clientId,
+                              clientId: clientId || 'Assigned on activation',
                               memberCode,
                               memberName,
                               planName: p.plan_name,
@@ -392,9 +423,9 @@ export function MemberPaymentsTab({
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-[#A1A8B3]">Client ID</span>
+                <span className="text-[#A1A8B3]">Member ID</span>
                 <span className="font-mono font-semibold text-[#FF8A00] tabular-nums">
-                  {String(selectedReceipt.clientId || clientId)}
+                  {String(selectedReceipt.clientId || clientId || 'Assigned on activation')}
                 </span>
               </div>
               <div className="flex justify-between gap-2">

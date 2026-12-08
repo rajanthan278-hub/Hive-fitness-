@@ -63,12 +63,19 @@ export default function App() {
           />
         );
       } else {
-        content = <MemberDashboard user={user} onLogout={handleLogout} />;
+        content = <MemberDashboard user={user} onLogout={handleLogout} onSessionRefresh={refreshUserSession} />;
       }
     } else if (user.role === 'STAFF') {
       content = <StaffDashboard user={user} onLogout={handleLogout} />;
     } else if (user.role === 'ADMIN') {
-      content = <AdminDashboard user={user} onLogout={handleLogout} />;
+      content = (
+        <AdminDashboard
+          user={user}
+          onLogout={handleLogout}
+          onSessionRefresh={refreshUserSession}
+          onSettingsUpdated={loadBootstrap}
+        />
+      );
     }
   } else if (view === 'auth') {
     content = (
@@ -90,6 +97,13 @@ export default function App() {
         gymHours={{
           open: bootstrap.settings.gym_open_time || '05:30',
           close: bootstrap.settings.gym_close_time || '22:30',
+        }}
+        gymBrand={{
+          name: bootstrap.settings.gym_name || 'HIVE FITNESS',
+          tagline: bootstrap.settings.gym_tagline || '',
+          phone: bootstrap.settings.gym_phone || '',
+          email: bootstrap.settings.gym_email || '',
+          address: bootstrap.settings.gym_address || '',
         }}
         onOpenPortal={(mode = 'login') => {
           setAuthInitialMode(mode);

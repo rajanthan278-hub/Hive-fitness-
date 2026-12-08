@@ -1,10 +1,48 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import crypto from 'node:crypto';
-import { db, logActivity, nextClientId, nextSequentialCode, serverNowISO, serverTodayDate, syncExpiredMemberships } from '../db.ts';
-import { hashPassword, requireAuth, signToken, verifyPassword } from '../auth.ts';
-import type { UserRole } from '../../src/types/gym.ts';
+import { db, logActivity, nextSequentialCode, serverNowISO, serverTodayDate, syncExpiredMemberships } from '../db.ts';
+import {
+  defaultStaffPermissions,
+  hashPassword,
+  parsePermissionsJson,
+  requireAuth,
+  signToken,
+  verifyPassword,
+} from '../auth.ts';
+import { ADMIN_PERMISSION_MODULES, type AdminTier, type UserRole } from '../../src/types/gym.ts';
 
 export const authRouter = Router();
+
+const ALL_ADMIN_MODULES = ADMIN_PERMISSION_MODULES.map((m) => m.key);
+
+function recordLoginAttempt(params: {
+  userRole: UserRole;
+  userId?: number | null;
+  userCode?: string;
+  identifierUsed: string;
+  userName?: string;
+  status: 'SUCCESS' | 'FAILED' | 'BLOCKED';
+  failureReason?: string;
+  req: Request;
+}) {
+  const ip = (params.req.ip || params.req.socket?.remoteAddress || '').slice(0, 64);
+  const ua = String(params.req.headers['user-agent'] || '').slice(0, 200);
+  db.prepare(`
+    INSERT INTO login_history (user_role, user_id, user_code, identifier_used, user_name, status, failure_reason, ip_address, user_agent, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    params.userRole,
+    params.userId ?? null,
+    params.userCode ?? '',
+    params.identifierUsed.slice(0, 120),
+    params.userName ?? '',
+    params.status,
+    params.failureReason ?? '',
+    ip,
+    ua,
+    serverNowISO()
+  );
+}
 
 function isEnvAdminConfigured(): boolean {
   return Boolean(process.env.ADMIN_PASSCODE && process.env.ADMIN_PASSCODE.trim().length > 0);
@@ -55,15 +93,17 @@ authRouter.post('/admin-bootstrap', (req, res) => {
     const adminCode = nextSequentialCode('ADMIN');
     const now = serverNowISO();
     const result = db
-      .prepare('INSERT INTO admin_accounts (admin_code, name, email, password_hash, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)')
-      .run(adminCode, name, email, hashPassword(password), now);
+      .prepare(
+        "INSERT INTO admin_accounts (admin_code, name, email, role_tier, permissions_json, password_hash, is_active, created_at, last_login_at) VALUES (?, ?, ?, 'SUPER_ADMIN', ?, ?, 1, ?, ?)"
+      )
+      .run(adminCode, name, email, JSON.stringify(ALL_ADMIN_MODULES), hashPassword(password), now, now);
 
     const adminId = Number(result.lastInsertRowid);
     logActivity({
       userName: name,
       userIdCode: adminCode,
       userRole: 'ADMIN',
-      actionPerformed: 'Initial Admin account created',
+      actionPerformed: 'Initial Super Admin account created',
       updatedValue: email,
       relatedRecordId: adminCode,
     });
@@ -78,8 +118,10 @@ authRouter.post('/admin-bootstrap', (req, res) => {
         name,
         email,
         role: 'ADMIN' as UserRole,
+        adminTier: 'SUPER_ADMIN' as AdminTier,
+        permissions: ALL_ADMIN_MODULES,
         canTrainerDuties: true,
-        roleTitle: 'Administrator',
+        roleTitle: 'Super Admin',
       },
     });
   } catch (err) {
@@ -151,24 +193,23 @@ authRouter.post('/member-register', (req, res) => {
     }
 
     const memberCode = nextSequentialCode('MEMBER');
-    const clientId = nextClientId();
     const now = serverNowISO();
     const resInsert = db
       .prepare(`
         INSERT INTO member_accounts
         (member_code, client_id, full_name, dob, gender, mobile, email, address, password_hash, account_status, onboarding_step, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', 'MEDICAL', ?, ?)
+        VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', 'MEDICAL', ?, ?)
       `)
-      .run(memberCode, clientId, fullName, dob, gender, mobile, email, address, hashPassword(password), now, now);
+      .run(memberCode, fullName, dob, gender, mobile, email, address, hashPassword(password), now, now);
 
     const memberId = Number(resInsert.lastInsertRowid);
     logActivity({
       userName: fullName,
-      userIdCode: clientId,
+      userIdCode: memberCode,
       userRole: 'MEMBER',
-      actionPerformed: 'Member registered',
-      updatedValue: `${clientId} / ${memberCode} (${email})`,
-      relatedRecordId: clientId,
+      actionPerformed: 'Member registered (awaiting plan & payment verification for permanent Member ID)',
+      updatedValue: `${memberCode} (${email})`,
+      relatedRecordId: memberCode,
     });
     db.exec('COMMIT');
 
@@ -178,7 +219,7 @@ authRouter.post('/member-register', (req, res) => {
       user: {
         id: memberId,
         code: memberCode,
-        clientId,
+        clientId: undefined,
         name: fullName,
         email,
         role: 'MEMBER' as UserRole,
@@ -223,13 +264,43 @@ authRouter.post('/login', (req, res) => {
       | undefined;
 
     if (!member || !verifyPassword(password, member.password_hash)) {
+      recordLoginAttempt({
+        userRole: 'MEMBER',
+        userId: member?.id,
+        userCode: member?.client_id || member?.member_code,
+        identifierUsed: identifier,
+        userName: member?.full_name,
+        status: 'FAILED',
+        failureReason: 'Invalid credentials',
+        req,
+      });
       res.status(401).json({ error: 'Invalid Client ID/Member ID/Email or password.' });
       return;
     }
     if (member.account_status !== 'ACTIVE') {
+      recordLoginAttempt({
+        userRole: 'MEMBER',
+        userId: member.id,
+        userCode: member.client_id || member.member_code,
+        identifierUsed: identifier,
+        userName: member.full_name,
+        status: 'BLOCKED',
+        failureReason: 'Account suspended',
+        req,
+      });
       res.status(403).json({ error: 'Your Member account is currently suspended. Contact gym administration.' });
       return;
     }
+
+    recordLoginAttempt({
+      userRole: 'MEMBER',
+      userId: member.id,
+      userCode: member.client_id || member.member_code,
+      identifierUsed: identifier,
+      userName: member.full_name,
+      status: 'SUCCESS',
+      req,
+    });
 
     const token = signToken({ id: member.id, code: member.member_code, role: 'MEMBER' });
     res.json({
@@ -258,19 +329,50 @@ authRouter.post('/login', (req, res) => {
           email: string;
           role_title: string;
           can_trainer_duties: number;
+          permissions_json: string;
           is_active: number;
           password_hash: string;
         }
       | undefined;
 
     if (!staff || !verifyPassword(password, staff.password_hash)) {
+      recordLoginAttempt({
+        userRole: 'STAFF',
+        userId: staff?.id,
+        userCode: staff?.staff_code,
+        identifierUsed: identifier,
+        userName: staff?.name,
+        status: 'FAILED',
+        failureReason: 'Invalid credentials',
+        req,
+      });
       res.status(401).json({ error: 'Invalid Staff ID/Email or password.' });
       return;
     }
     if (!staff.is_active) {
+      recordLoginAttempt({
+        userRole: 'STAFF',
+        userId: staff.id,
+        userCode: staff.staff_code,
+        identifierUsed: identifier,
+        userName: staff.name,
+        status: 'BLOCKED',
+        failureReason: 'Staff account deactivated',
+        req,
+      });
       res.status(403).json({ error: 'This Staff account has been deactivated by Admin.' });
       return;
     }
+
+    recordLoginAttempt({
+      userRole: 'STAFF',
+      userId: staff.id,
+      userCode: staff.staff_code,
+      identifierUsed: identifier,
+      userName: staff.name,
+      status: 'SUCCESS',
+      req,
+    });
 
     // Automatically record Staff In Time upon login using server time if no active session exists
     const today = serverTodayDate();
@@ -301,6 +403,9 @@ authRouter.post('/login', (req, res) => {
       });
     }
 
+    const parsedPerms = parsePermissionsJson(staff.permissions_json, []);
+    const staffPermissions = parsedPerms.length > 0 ? parsedPerms : defaultStaffPermissions(Boolean(staff.can_trainer_duties));
+
     const token = signToken({ id: staff.id, code: staff.staff_code, role: 'STAFF' });
     res.json({
       token,
@@ -310,6 +415,7 @@ authRouter.post('/login', (req, res) => {
         name: staff.name,
         email: staff.email,
         role: 'STAFF' as UserRole,
+        permissions: staffPermissions,
         canTrainerDuties: Boolean(staff.can_trainer_duties),
         roleTitle: staff.role_title,
       },
@@ -328,16 +434,29 @@ authRouter.post('/login', (req, res) => {
     const idLower = identifier.toLowerCase();
     if (passMatch && (idLower === envEmail || idLower === 'admin' || idLower === 'admin-0001')) {
       let admin = db.prepare('SELECT * FROM admin_accounts ORDER BY id ASC LIMIT 1').get() as
-        | { id: number; admin_code: string; name: string; email: string }
+        | { id: number; admin_code: string; name: string; email: string; mobile?: string; profile_photo?: string }
         | undefined;
+      const now = serverNowISO();
       if (!admin) {
         const code = nextSequentialCode('ADMIN');
-        const now = serverNowISO();
         const ins = db
-          .prepare('INSERT INTO admin_accounts (admin_code, name, email, password_hash, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)')
-          .run(code, 'Gym Administrator', envEmail, hashPassword(envPass), now);
+          .prepare(
+            "INSERT INTO admin_accounts (admin_code, name, email, role_tier, permissions_json, password_hash, is_active, created_at, last_login_at) VALUES (?, ?, ?, 'SUPER_ADMIN', ?, ?, 1, ?, ?)"
+          )
+          .run(code, 'Gym Administrator', envEmail, JSON.stringify(ALL_ADMIN_MODULES), hashPassword(envPass), now, now);
         admin = { id: Number(ins.lastInsertRowid), admin_code: code, name: 'Gym Administrator', email: envEmail };
+      } else {
+        db.prepare('UPDATE admin_accounts SET last_login_at = ? WHERE id = ?').run(now, admin.id);
       }
+      recordLoginAttempt({
+        userRole: 'ADMIN',
+        userId: admin.id,
+        userCode: admin.admin_code,
+        identifierUsed: identifier,
+        userName: admin.name,
+        status: 'SUCCESS',
+        req,
+      });
       const token = signToken({ id: admin.id, code: admin.admin_code, role: 'ADMIN' });
       res.json({
         token,
@@ -347,8 +466,12 @@ authRouter.post('/login', (req, res) => {
           name: admin.name,
           email: admin.email,
           role: 'ADMIN' as UserRole,
+          adminTier: 'SUPER_ADMIN' as AdminTier,
+          permissions: ALL_ADMIN_MODULES,
+          mobile: admin.mobile || '',
+          profilePhoto: admin.profile_photo || '',
           canTrainerDuties: true,
-          roleTitle: 'Administrator',
+          roleTitle: 'Super Admin',
         },
       });
       return;
@@ -358,17 +481,66 @@ authRouter.post('/login', (req, res) => {
   const admin = db
     .prepare('SELECT * FROM admin_accounts WHERE lower(email) = lower(?) OR lower(admin_code) = lower(?)')
     .get(identifier, identifier) as
-    | { id: number; admin_code: string; name: string; email: string; password_hash: string; is_active: number }
+    | {
+        id: number;
+        admin_code: string;
+        name: string;
+        email: string;
+        role_tier: string;
+        mobile: string;
+        profile_photo: string;
+        permissions_json: string;
+        password_hash: string;
+        is_active: number;
+      }
     | undefined;
 
   if (!admin || !verifyPassword(password, admin.password_hash)) {
+    recordLoginAttempt({
+      userRole: 'ADMIN',
+      userId: admin?.id,
+      userCode: admin?.admin_code,
+      identifierUsed: identifier,
+      userName: admin?.name,
+      status: 'FAILED',
+      failureReason: 'Invalid credentials',
+      req,
+    });
     res.status(401).json({ error: 'Invalid Admin credentials.' });
     return;
   }
   if (!admin.is_active) {
+    recordLoginAttempt({
+      userRole: 'ADMIN',
+      userId: admin.id,
+      userCode: admin.admin_code,
+      identifierUsed: identifier,
+      userName: admin.name,
+      status: 'BLOCKED',
+      failureReason: 'Admin account inactive',
+      req,
+    });
     res.status(403).json({ error: 'Admin account is inactive.' });
     return;
   }
+
+  const now = serverNowISO();
+  db.prepare('UPDATE admin_accounts SET last_login_at = ? WHERE id = ?').run(now, admin.id);
+  recordLoginAttempt({
+    userRole: 'ADMIN',
+    userId: admin.id,
+    userCode: admin.admin_code,
+    identifierUsed: identifier,
+    userName: admin.name,
+    status: 'SUCCESS',
+    req,
+  });
+
+  const adminTier: AdminTier = admin.role_tier === 'MANAGER' ? 'MANAGER' : 'SUPER_ADMIN';
+  const adminPermissions =
+    adminTier === 'SUPER_ADMIN'
+      ? ALL_ADMIN_MODULES
+      : Array.from(new Set(['profile', ...parsePermissionsJson(admin.permissions_json, ['overview', 'attendance', 'reviews'])]));
 
   const token = signToken({ id: admin.id, code: admin.admin_code, role: 'ADMIN' });
   res.json({
@@ -379,8 +551,12 @@ authRouter.post('/login', (req, res) => {
       name: admin.name,
       email: admin.email,
       role: 'ADMIN' as UserRole,
+      adminTier,
+      permissions: adminPermissions,
+      mobile: admin.mobile || '',
+      profilePhoto: admin.profile_photo || '',
       canTrainerDuties: true,
-      roleTitle: 'Administrator',
+      roleTitle: adminTier === 'SUPER_ADMIN' ? 'Super Admin' : 'Manager',
     },
   });
 });
