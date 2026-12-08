@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowLeft, Check, Eye, EyeOff, Lock, Shield, UserCheck, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Lock, Shield, UserCheck, Users } from 'lucide-react';
+import { motion, MotionConfig } from 'motion/react';
 import { apiFetch, setAuthToken } from '../lib/api';
 import type { AuthUser, UserRole } from '../types/gym';
 
@@ -10,6 +11,13 @@ interface AuthPortalProps {
   onSuccess: (user: AuthUser) => void;
   onBackHome: () => void;
 }
+
+const CLUB_INTERIOR_IMAGE = '/src/assets/images/login_club_interior_1796752958559.jpg';
+
+const DARK_INPUT_CLASS =
+  'w-full px-3.5 py-2.5 min-h-[44px] text-sm bg-[#060B16]/85 border border-white/15 rounded-xl text-white placeholder:text-slate-500 transition-colors focus:outline-none focus:border-[#FF8A00] focus:ring-1 focus:ring-[#FF8A00]/40';
+
+const DARK_LABEL_CLASS = 'block text-xs font-medium text-slate-300 mb-1.5';
 
 export function AuthPortal({
   initialMode = 'login',
@@ -23,12 +31,13 @@ export function AuthPortal({
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [bgFailed, setBgFailed] = useState(false);
 
   // Login fields
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
 
-  // Member Registration fields
+  // Member Registration fields (no payment fields — payment occurs inside portal after onboarding)
   const [fullName, setFullName] = useState('');
   const [dob, setDob] = useState('');
   const [gender, setGender] = useState('Male');
@@ -110,347 +119,409 @@ export function AuthPortal({
     }
   }
 
-  const roleCards: Array<{ key: UserRole; label: string; sub: string; icon: typeof UserCheck }> = [
-    { key: 'MEMBER', label: 'Member', sub: 'Self-register & train', icon: UserCheck },
-    { key: 'STAFF', label: 'Staff', sub: 'Includes Trainers', icon: Users },
-    { key: 'ADMIN', label: 'Admin', sub: 'Full gym control', icon: Shield },
+  const roleCards: Array<{ key: UserRole; label: string; icon: typeof UserCheck }> = [
+    { key: 'MEMBER', label: 'Member', icon: UserCheck },
+    { key: 'STAFF', label: 'Staff', icon: Users },
+    { key: 'ADMIN', label: 'Admin', icon: Shield },
   ];
 
   const showAdminBootstrap = role === 'ADMIN' && !adminExists && !envAdminConfigured;
+  const isRegistering = role === 'MEMBER' && memberMode === 'register';
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-16 flex items-center justify-between">
-        <button
-          type="button"
-          onClick={onBackHome}
-          className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer whitespace-nowrap shrink-0"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Website
-        </button>
-        <span className="font-display text-xl font-bold text-slate-900 whitespace-nowrap shrink-0">HIVE FITNESS</span>
-      </header>
+    <MotionConfig reducedMotion="user">
+      <div className="relative min-h-screen bg-gradient-to-br from-[#04070F] via-[#081020] to-[#050811] text-white flex flex-col justify-center px-4 py-6 sm:px-6 overflow-x-hidden">
+        {/* Background Gym Interior + Subtle Dark Overlay */}
+        <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden">
+          {!bgFailed && (
+            <img
+              src={CLUB_INTERIOR_IMAGE}
+              alt="HIVE FITNESS gym interior"
+              referrerPolicy="no-referrer"
+              onError={() => setBgFailed(true)}
+              className="w-full h-full object-cover object-center opacity-50 scale-[1.02]"
+            />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-b from-[#040710]/85 via-[#070D1B]/78 to-[#040710]/92" />
+        </div>
 
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
-          <div>
-            <h1 className="font-display text-3xl font-bold text-slate-900">Access Portal</h1>
-            <p className="text-sm text-slate-600 mt-1">
-              Select your account role to sign in or register as a new Member.
+        {/* Minimal Back Navigation */}
+        <div className="relative z-10 w-full max-w-md sm:max-w-lg mx-auto mb-3">
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-white transition-colors cursor-pointer py-1.5"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 text-[#FF8A00]" />
+            Back
+          </button>
+        </div>
+
+        {/* Centered Compact Brand + Direct Login Card */}
+        <main className={`relative z-10 w-full mx-auto ${isRegistering ? 'max-w-xl' : 'max-w-md sm:max-w-lg'}`}>
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+            className="text-center space-y-1.5 mb-5"
+          >
+            <h1 className="font-display font-bold tracking-tight leading-none text-white text-3xl sm:text-5xl">
+              WELCOME TO{' '}
+              <span className="bg-gradient-to-r from-[#FF8A00] via-[#FFB347] to-[#F59E0B] bg-clip-text text-transparent">
+                HIVE FITNESS
+              </span>
+            </h1>
+            <p className="font-display text-lg sm:text-2xl font-bold tracking-[0.14em] text-[#FF8A00] uppercase">
+              RUN FOR YOUR HEALTH
             </p>
-          </div>
+          </motion.div>
 
-          {/* Clickable Role Selection Boxes */}
-          <div className="grid grid-cols-3 gap-3">
-            {roleCards.map((rc) => {
-              const Icon = rc.icon;
-              const selected = role === rc.key;
-              return (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.38, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
+            className="bg-[#0A1222]/85 backdrop-blur-xl border border-white/[0.12] rounded-2xl p-5 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)] space-y-4"
+          >
+            {/* Role Selection */}
+            <div className="grid grid-cols-3 gap-2.5" role="group" aria-label="Select account role">
+              {roleCards.map((rc) => {
+                const Icon = rc.icon;
+                const selected = role === rc.key;
+                return (
+                  <button
+                    key={rc.key}
+                    type="button"
+                    onClick={() => {
+                      setRole(rc.key);
+                      setError('');
+                    }}
+                    className={`flex items-center justify-center gap-2 py-2.5 px-3 min-h-[44px] rounded-xl border text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8A00] ${
+                      selected
+                        ? 'border-[#FF8A00] bg-[#FF8A00]/15 text-white shadow-[0_0_20px_rgba(255,138,0,0.14)]'
+                        : 'border-white/[0.1] bg-[#060B16]/70 hover:border-white/25 text-slate-300'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 shrink-0 ${selected ? 'text-[#FF8A00]' : 'text-slate-400'}`} />
+                    <span className="whitespace-nowrap">{rc.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Member Sign In / Registration Toggle */}
+            {role === 'MEMBER' && (
+              <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#050914]/90 rounded-xl border border-white/[0.08]">
                 <button
-                  key={rc.key}
                   type="button"
                   onClick={() => {
-                    setRole(rc.key);
+                    setMemberMode('login');
                     setError('');
                   }}
-                  className={`relative text-left p-3.5 rounded-lg border-2 transition-colors cursor-pointer min-h-[72px] ${
-                    selected
-                      ? 'border-amber-600 bg-amber-50/70 text-slate-900'
-                      : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
+                  className={`py-2 px-3 text-xs sm:text-sm font-semibold rounded-lg transition-all duration-150 cursor-pointer whitespace-nowrap truncate ${
+                    memberMode === 'login'
+                      ? 'bg-gradient-to-r from-[#FF8A00] to-[#F59E0B] text-[#050811]'
+                      : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <Icon className={`w-4 h-4 ${selected ? 'text-amber-700' : 'text-slate-400'}`} />
-                    {selected && (
-                      <span className="w-5 h-5 rounded-full bg-amber-600 text-white flex items-center justify-center">
-                        <Check className="w-3 h-3" />
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-2 font-semibold text-sm">{rc.label}</div>
-                  <div className="text-xs text-slate-500">{rc.sub}</div>
+                  Member Sign In
                 </button>
-              );
-            })}
-          </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMemberMode('register');
+                    setError('');
+                  }}
+                  className={`py-2 px-3 text-xs sm:text-sm font-semibold rounded-lg transition-all duration-150 cursor-pointer whitespace-nowrap truncate ${
+                    memberMode === 'register'
+                      ? 'bg-gradient-to-r from-[#FF8A00] to-[#F59E0B] text-[#050811]'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  New Member Registration
+                </button>
+              </div>
+            )}
 
-          {role === 'MEMBER' && (
-            <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg border border-slate-200">
-              <button
-                type="button"
-                onClick={() => {
-                  setMemberMode('login');
-                  setError('');
-                }}
-                className={`py-2 text-sm font-semibold rounded-md transition-colors cursor-pointer ${
-                  memberMode === 'login' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                }`}
+            {error && (
+              <div
+                className="p-3 rounded-xl border border-rose-500/40 bg-rose-500/12 text-xs sm:text-sm text-rose-200"
+                role="alert"
               >
-                Member Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMemberMode('register');
-                  setError('');
-                }}
-                className={`py-2 text-sm font-semibold rounded-md transition-colors cursor-pointer ${
-                  memberMode === 'register' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                New Member Registration
-              </button>
-            </div>
-          )}
+                {error}
+              </div>
+            )}
 
-          {error && (
-            <div className="p-3.5 rounded-lg border border-red-200 bg-red-50 text-sm text-red-700" role="alert">
-              {error}
-            </div>
-          )}
+            {isRegistering ? (
+              <form onSubmit={handleMemberRegister} className="space-y-3">
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className={DARK_LABEL_CLASS}>Full Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="e.g. Arjun Nair"
+                      className={DARK_INPUT_CLASS}
+                    />
+                  </div>
+                  <div>
+                    <label className={DARK_LABEL_CLASS}>Date of Birth *</label>
+                    <input
+                      type="date"
+                      required
+                      value={dob}
+                      onChange={(e) => setDob(e.target.value)}
+                      className={DARK_INPUT_CLASS}
+                    />
+                  </div>
+                </div>
 
-          {role === 'MEMBER' && memberMode === 'register' ? (
-            <form onSubmit={handleMemberRegister} className="space-y-4">
-              <div className="grid sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Full Name *</label>
+                  <label className={DARK_LABEL_CLASS}>Gender *</label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {['Male', 'Female', 'Other', 'Prefer not to say'].map((g) => {
+                      const active = gender === g;
+                      return (
+                        <button
+                          key={g}
+                          type="button"
+                          onClick={() => setGender(g)}
+                          className={`px-2.5 py-2 min-h-[40px] text-xs font-semibold rounded-xl border flex items-center justify-between gap-1 transition-all duration-150 cursor-pointer ${
+                            active
+                              ? 'border-[#FF8A00] bg-[#FF8A00]/15 text-white'
+                              : 'border-white/10 bg-[#060B16]/70 text-slate-300 hover:border-white/25'
+                          }`}
+                        >
+                          <span className="truncate">{g}</span>
+                          {active && <Check className="w-3.5 h-3.5 text-[#FF8A00] shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className={DARK_LABEL_CLASS}>Mobile Number *</label>
+                    <input
+                      type="tel"
+                      required
+                      value={mobile}
+                      onChange={(e) => setMobile(e.target.value)}
+                      placeholder="+91 98765 43210"
+                      className={DARK_INPUT_CLASS}
+                    />
+                  </div>
+                  <div>
+                    <label className={DARK_LABEL_CLASS}>Email Address *</label>
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="name@example.com"
+                      className={DARK_INPUT_CLASS}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className={DARK_LABEL_CLASS}>Residential Address *</label>
                   <input
                     type="text"
                     required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. Arjun Nair"
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder="Street, City, Postal Code"
+                    className={DARK_INPUT_CLASS}
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Date of Birth *</label>
-                  <input
-                    type="date"
-                    required
-                    value={dob}
-                    onChange={(e) => setDob(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600"
-                  />
+
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className={DARK_LABEL_CLASS}>Password (min 8 chars) *</label>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      value={regPassword}
+                      onChange={(e) => setRegPassword(e.target.value)}
+                      placeholder="Minimum 8 characters"
+                      className={DARK_INPUT_CLASS}
+                    />
+                  </div>
+                  <div>
+                    <label className={DARK_LABEL_CLASS}>Confirm Password *</label>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Repeat password"
+                      className={DARK_INPUT_CLASS}
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Gender *</label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {['Male', 'Female', 'Other', 'Prefer not to say'].map((g) => {
-                    const active = gender === g;
-                    return (
-                      <button
-                        key={g}
-                        type="button"
-                        onClick={() => setGender(g)}
-                        className={`px-3 py-2.5 text-xs font-semibold rounded-lg border-2 flex items-center justify-between transition-colors cursor-pointer ${
-                          active
-                            ? 'border-amber-600 bg-amber-50 text-slate-900'
-                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                        }`}
-                      >
-                        <span className="truncate">{g}</span>
-                        {active && <Check className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Mobile Number *</label>
-                  <input
-                    type="tel"
-                    required
-                    value={mobile}
-                    onChange={(e) => setMobile(e.target.value)}
-                    placeholder="+1 555 014 8890"
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Email Address *</label>
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@example.com"
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Residential Address *</label>
-                <textarea
-                  required
-                  rows={2}
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="Street, City, Postal Code"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600"
-                />
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Password (min 8 chars) *</label>
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    minLength={8}
-                    value={regPassword}
-                    onChange={(e) => setRegPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Confirm Password *</label>
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    minLength={8}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((s) => !s)}
-                  className="inline-flex items-center gap-1.5 text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
-                >
-                  {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  {showPassword ? 'Hide passwords' : 'Show passwords'}
-                </button>
-                <span className="text-xs text-slate-500">Permanent Member ID (e.g. HIVE0001) is generated after payment verification</span>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
-              >
-                {loading ? 'Creating Member Account...' : 'Create Account & Continue to Medical Form'}
-              </button>
-            </form>
-          ) : showAdminBootstrap ? (
-            <form onSubmit={handleAdminBootstrap} className="space-y-4">
-              <div className="p-3.5 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-900 flex items-start gap-2.5">
-                <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
-                <div>
-                  <div className="font-semibold">First-Run Admin Setup</div>
-                  <p className="mt-0.5 text-amber-800">
-                    No Administrator account exists yet. Create the primary Admin controller account below. This one-time setup locks automatically once claimed.
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Admin Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={adminName}
-                  onChange={(e) => setAdminName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Admin Email *</label>
-                <input
-                  type="email"
-                  required
-                  value={adminEmail}
-                  onChange={(e) => setAdminEmail(e.target.value)}
-                  placeholder="owner@hivefitness.com"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Admin Password (min 8 chars) *</label>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  minLength={8}
-                  value={adminPassword}
-                  onChange={(e) => setAdminPassword(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
-              >
-                {loading ? 'Provisioning Admin...' : 'Claim Primary Admin Account'}
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleLogin} className="space-y-4">
-              {role === 'STAFF' && (
-                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600">
-                  All gym Staff and Trainers sign in here using their Admin-issued Staff ID (e.g. <span className="font-mono">STF-0001</span>) or Email. Your server In-Time is recorded automatically on sign in.
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  {role === 'MEMBER' ? 'Email or Permanent Member ID (e.g. HIVE0001)' : role === 'STAFF' ? 'Staff ID (e.g. STF-0001) or Email' : 'Admin ID or Email'}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder={role === 'MEMBER' ? 'email@example.com or HIVE0001' : role === 'STAFF' ? 'STF-0001 or staff@example.com' : 'admin@example.com'}
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Password</label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600 pr-10"
-                  />
+                <div className="flex items-center justify-start">
                   <button
                     type="button"
                     onClick={() => setShowPassword((s) => !s)}
-                    aria-label="Toggle password visibility"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white cursor-pointer py-1"
                   >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    {showPassword ? (
+                      <EyeOff className="w-3.5 h-3.5 text-[#FF8A00]" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5 text-[#FF8A00]" />
+                    )}
+                    {showPassword ? 'Hide passwords' : 'Show passwords'}
                   </button>
                 </div>
-              </div>
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
-              >
-                {loading ? 'Signing In...' : `Sign In as ${role === 'MEMBER' ? 'Member' : role === 'STAFF' ? 'Staff' : 'Admin'}`}
-              </button>
-            </form>
-          )}
-        </div>
-      </main>
-    </div>
+                <motion.button
+                  type="submit"
+                  disabled={loading}
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.985 }}
+                  className="w-full py-3 px-5 min-h-[46px] bg-gradient-to-r from-[#FF8A00] to-[#F59E0B] hover:from-[#ff961a] hover:to-[#fbbf24] disabled:opacity-50 text-[#050811] text-sm font-bold rounded-xl shadow-[0_10px_28px_rgba(255,138,0,0.28)] transition-all duration-150 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <span>{loading ? 'Creating Account...' : 'Create Account'}</span>
+                  {!loading && <ArrowRight className="w-4 h-4" />}
+                </motion.button>
+              </form>
+            ) : showAdminBootstrap ? (
+              <form onSubmit={handleAdminBootstrap} className="space-y-3.5">
+                <div className="p-3 rounded-xl border border-amber-400/25 bg-amber-500/10 text-xs text-amber-200 flex items-center gap-2">
+                  <Lock className="w-4 h-4 shrink-0 text-amber-300" />
+                  <span className="font-semibold text-white">First-Run Admin Setup</span>
+                </div>
+
+                <div>
+                  <label className={DARK_LABEL_CLASS}>Admin Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={adminName}
+                    onChange={(e) => setAdminName(e.target.value)}
+                    className={DARK_INPUT_CLASS}
+                  />
+                </div>
+
+                <div>
+                  <label className={DARK_LABEL_CLASS}>Admin Email *</label>
+                  <input
+                    type="email"
+                    required
+                    value={adminEmail}
+                    onChange={(e) => setAdminEmail(e.target.value)}
+                    placeholder="owner@hivefitness.com"
+                    className={DARK_INPUT_CLASS}
+                  />
+                </div>
+
+                <div>
+                  <label className={DARK_LABEL_CLASS}>Admin Password (min 8 chars) *</label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      value={adminPassword}
+                      onChange={(e) => setAdminPassword(e.target.value)}
+                      placeholder="Minimum 8 characters"
+                      className={`${DARK_INPUT_CLASS} pr-11`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((s) => !s)}
+                      aria-label="Toggle password visibility"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer p-1"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <motion.button
+                  type="submit"
+                  disabled={loading}
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.985 }}
+                  className="w-full py-3 px-5 min-h-[46px] bg-gradient-to-r from-[#FF8A00] to-[#F59E0B] hover:from-[#ff961a] hover:to-[#fbbf24] disabled:opacity-50 text-[#050811] text-sm font-bold rounded-xl shadow-[0_10px_28px_rgba(255,138,0,0.28)] transition-all duration-150 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <span>{loading ? 'Creating Admin...' : 'Create Admin Account'}</span>
+                  {!loading && <ArrowRight className="w-4 h-4" />}
+                </motion.button>
+              </form>
+            ) : (
+              <form onSubmit={handleLogin} className="space-y-3.5">
+                <div>
+                  <label className={DARK_LABEL_CLASS}>
+                    {role === 'MEMBER'
+                      ? 'Email or Member ID'
+                      : role === 'STAFF'
+                      ? 'Staff ID or Email'
+                      : 'Admin ID or Email'}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    placeholder={
+                      role === 'MEMBER'
+                        ? 'email@example.com or HIVE0001'
+                        : role === 'STAFF'
+                        ? 'STF-0001 or staff@example.com'
+                        : 'admin@example.com'
+                    }
+                    className={DARK_INPUT_CLASS}
+                  />
+                </div>
+
+                <div>
+                  <label className={DARK_LABEL_CLASS}>Password</label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter your password"
+                      className={`${DARK_INPUT_CLASS} pr-11`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((s) => !s)}
+                      aria-label="Toggle password visibility"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer p-1"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <motion.button
+                  type="submit"
+                  disabled={loading}
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.985 }}
+                  className="w-full py-3 px-5 min-h-[46px] bg-gradient-to-r from-[#FF8A00] to-[#F59E0B] hover:from-[#ff961a] hover:to-[#fbbf24] disabled:opacity-50 text-[#050811] text-sm font-bold rounded-xl shadow-[0_10px_28px_rgba(255,138,0,0.28)] transition-all duration-150 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <span>
+                    {loading
+                      ? 'Signing In...'
+                      : `Sign In as ${role === 'MEMBER' ? 'Member' : role === 'STAFF' ? 'Staff' : 'Admin'}`}
+                  </span>
+                  {!loading && <ArrowRight className="w-4 h-4" />}
+                </motion.button>
+              </form>
+            )}
+          </motion.div>
+        </main>
+      </div>
+    </MotionConfig>
   );
 }
