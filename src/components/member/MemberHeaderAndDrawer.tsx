@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { formatDateTime } from '../../lib/api';
 import type { NotificationCategory } from '../../types/gym';
+import { HIVE_LOGO_SRC } from '../HiveLogo';
 
 export type MemberScreen = 'home' | 'payment' | 'review' | 'profile' | 'settings' | 'medical';
 
@@ -114,12 +115,19 @@ export function MemberHeaderAndDrawer({
             <Menu className="w-4 h-4 text-[#A1A8B3]" />
           </button>
 
-          <div className="min-w-0 text-center flex-1">
-            <div className="font-display text-lg sm:text-xl font-bold tracking-wide text-white leading-none truncate">
-              HIVE <span className="text-[#FF8A00]">FITNESS</span>
-            </div>
-            <div className="text-[11px] font-mono text-[#A1A8B3] tabular-nums truncate mt-0.5">
-              {clientId || 'ID Pending Payment'}
+          <div className="min-w-0 flex-1 flex items-center justify-center gap-2">
+            <img
+              src={HIVE_LOGO_SRC}
+              alt="HIVE FITNESS"
+              className="h-7 w-10 rounded-md object-cover border border-[#FF8A00]/40 shrink-0"
+            />
+            <div className="min-w-0 text-left">
+              <div className="font-display text-lg sm:text-xl font-bold tracking-wide text-white leading-none truncate">
+                HIVE <span className="text-[#FF8A00]">FITNESS</span>
+              </div>
+              <div className="text-[11px] font-mono text-[#A1A8B3] tabular-nums truncate mt-0.5">
+                {clientId || 'ID Pending Payment'}
+              </div>
             </div>
           </div>
 

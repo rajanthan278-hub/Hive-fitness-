@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Lock, Shield, UserCheck, Use
 import { motion, MotionConfig } from 'motion/react';
 import { apiFetch, setAuthToken } from '../lib/api';
 import type { AuthUser, UserRole } from '../types/gym';
+import { HIVE_LOGO_SRC } from './HiveLogo';
 
 interface AuthPortalProps {
   initialMode?: 'login' | 'register';
@@ -163,8 +164,13 @@ export function AuthPortal({
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-            className="text-center space-y-1.5 mb-5"
+            className="text-center space-y-2 mb-5"
           >
+            <img
+              src={HIVE_LOGO_SRC}
+              alt="HIVE FITNESS logo"
+              className="h-16 sm:h-20 w-auto mx-auto rounded-xl object-cover border border-[#FF8A00]/40 shadow-[0_10px_28px_rgba(255,138,0,0.18)]"
+            />
             <h1 className="font-display font-bold tracking-tight leading-none text-white text-3xl sm:text-5xl">
               WELCOME TO{' '}
               <span className="bg-gradient-to-r from-[#FF8A00] via-[#FFB347] to-[#F59E0B] bg-clip-text text-transparent">

@@ -16,7 +16,7 @@ import {
 import { motion, MotionConfig } from 'motion/react';
 import type { PublicReview, PublicTrainer } from '../App';
 import { MEMBERSHIP_RULES, REGISTRATION_POLICY_SECTIONS } from '../types/gym';
-import { HiveLogo } from './HiveLogo';
+import { HIVE_LOGO_SRC, HiveLogo } from './HiveLogo';
 import { PWAInstallButton } from './PWAControls';
 
 interface LandingPageProps {
@@ -286,29 +286,27 @@ export function LandingPage({
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-6 relative rounded-2xl overflow-hidden border border-white/10 bg-gradient-to-br from-[#0B1222] via-[#091020] to-[#050811] min-h-[280px] lg:min-h-[400px] p-8 sm:p-10 flex flex-col justify-between"
+              className="lg:col-span-6 relative rounded-2xl overflow-hidden border border-[#FF8A00]/25 bg-gradient-to-br from-[#0B1222] via-[#091020] to-[#050811] p-5 sm:p-7 flex flex-col justify-between gap-5 shadow-[0_18px_48px_rgba(0,0,0,0.45)]"
             >
-              <div className="flex items-center justify-between gap-4">
-                <HiveLogo brandName={brandName} size="md" />
-                <span className="text-[11px] font-mono tracking-widest text-[#FF8A00] uppercase">
-                  {openTime} – {closeTime}
-                </span>
+              <div className="rounded-xl overflow-hidden border border-[#FF8A00]/30 bg-black">
+                <img
+                  src={HIVE_LOGO_SRC}
+                  alt="HIVE FITNESS Weight Loss official brand logo"
+                  className="w-full aspect-[3/2] object-cover"
+                />
               </div>
 
-              <div className="my-auto py-8 space-y-3">
+              <div className="space-y-1.5 px-1">
                 <div className="text-xs font-semibold tracking-[0.2em] text-[#FF8A00] uppercase">
                   {brandSlogan}
                 </div>
-                <div className="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight leading-tight">
+                <div className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight leading-tight">
                   {mainTagline}
                 </div>
-                <p className="text-sm text-slate-300 leading-relaxed max-w-md">
-                  Structured strength, fat loss, metabolic conditioning, and daily accountability in a focused community environment.
-                </p>
               </div>
 
-              <div className="pt-4 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-300">
-                <span>STRENGTH · METABOLIC · LIFESTYLE</span>
+              <div className="pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-300 px-1">
+                <span>STRENGTH · WEIGHT LOSS · LIFESTYLE</span>
                 <span className="text-[#FF8A00]">{addressDisplay}</span>
               </div>
             </motion.div>

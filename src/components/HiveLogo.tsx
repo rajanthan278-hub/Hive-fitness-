@@ -1,3 +1,5 @@
+export const HIVE_LOGO_SRC = '/assets/aistudio/file_000000005b288211b5eb6064a6ce2df2_432f9646.png';
+
 interface HiveLogoProps {
   brandName?: string;
   size?: 'sm' | 'md';
@@ -10,33 +12,15 @@ export function HiveLogo({ brandName = 'HIVE FITNESS', size = 'md' }: HiveLogoPr
 
   return (
     <span className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 select-none">
-      <svg
-        viewBox="0 0 40 40"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className={size === 'sm' ? 'w-7 h-7 shrink-0' : 'w-8 h-8 shrink-0'}
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id="hiveHexGrad" x1="4" y1="2" x2="36" y2="38" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FF8A00" />
-            <stop offset="100%" stopColor="#F59E0B" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M20 2.5L35 11.2V28.8L20 37.5L5 28.8V11.2L20 2.5Z"
-          stroke="url(#hiveHexGrad)"
-          strokeWidth="2.4"
-          fill="#070C18"
-        />
-        <path
-          d="M14 12.5V27.5M26 12.5V27.5M14 20H26"
-          stroke="url(#hiveHexGrad)"
-          strokeWidth="3.2"
-          strokeLinecap="square"
-        />
-        <path d="M11 16H14M26 24H29" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="square" />
-      </svg>
+      <img
+        src={HIVE_LOGO_SRC}
+        alt={`${brandName} logo`}
+        className={
+          size === 'sm'
+            ? 'h-9 w-13 rounded-lg object-cover border border-[#FF8A00]/45 shadow-xs shrink-0'
+            : 'h-11 w-16 rounded-lg object-cover border border-[#FF8A00]/45 shadow-sm shrink-0'
+        }
+      />
       <span
         className={`font-display font-bold tracking-tight leading-none text-white ${
           size === 'sm' ? 'text-xl' : 'text-2xl'

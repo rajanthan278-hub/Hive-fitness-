@@ -15,6 +15,7 @@ import {
 import { apiFetch, formatDateTime, formatDurationMinutes, formatTimeOnly } from '../lib/api';
 import { WeightProgressChart, type WeightPoint } from './Charts';
 import { formatWeightSessionLabel, type AuthUser } from '../types/gym';
+import { HIVE_LOGO_SRC } from './HiveLogo';
 
 interface StaffDashboardData {
   serverDate: string;
@@ -353,7 +354,14 @@ export function StaffDashboard({ user, onLogout }: { user: AuthUser; onLogout: (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
       <aside className="lg:w-64 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col shrink-0">
         <div className="p-5 border-b border-slate-200">
-          <div className="font-display text-2xl font-bold text-slate-900">HIVE FITNESS</div>
+          <div className="flex items-center gap-2.5">
+            <img
+              src={HIVE_LOGO_SRC}
+              alt="HIVE FITNESS logo"
+              className="h-9 w-12 rounded-lg object-cover border border-amber-500/40 shrink-0"
+            />
+            <div className="font-display text-2xl font-bold text-slate-900">HIVE FITNESS</div>
+          </div>
           <div className="mt-1 text-xs text-slate-500 flex items-center gap-2">
             <span className="font-mono font-semibold text-amber-700">{data.staff.staff_code}</span>
             <span aria-hidden="true">·</span>

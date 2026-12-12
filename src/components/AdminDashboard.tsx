@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import type { AuthUser } from '../types/gym';
+import { HIVE_LOGO_SRC } from './HiveLogo';
 import { AdminApprovalsTab, type AdminApprovalsPayload } from './admin/AdminApprovalsTab';
 import { AdminAttendanceTab, type AdminAttendancePayload } from './admin/AdminAttendanceTab';
 import { AdminMembersTab } from './admin/AdminMembersTab';
@@ -364,13 +365,20 @@ export function AdminDashboard({
   const sidebarContent = (
     <div className="h-full flex flex-col bg-[#0B1120] border-r border-white/[0.08]">
       {/* Brand Lockup */}
-      <div className="px-5 h-16 flex items-center justify-between border-b border-white/[0.08] shrink-0">
-        <div className="min-w-0">
-          <div className="font-display text-lg font-bold tracking-tight text-white truncate">
-            HIVE <span className="text-[#FF8A00]">FITNESS</span>
-          </div>
-          <div className="text-[10px] font-mono uppercase tracking-wider text-amber-300/90">
-            Admin Command Center
+      <div className="px-4 h-16 flex items-center justify-between gap-2 border-b border-white/[0.08] shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src={HIVE_LOGO_SRC}
+            alt="HIVE FITNESS logo"
+            className="h-9 w-12 rounded-lg object-cover border border-[#FF8A00]/40 shrink-0"
+          />
+          <div className="min-w-0">
+            <div className="font-display text-lg font-bold tracking-tight text-white truncate">
+              HIVE <span className="text-[#FF8A00]">FITNESS</span>
+            </div>
+            <div className="text-[10px] font-mono uppercase tracking-wider text-amber-300/90">
+              Admin Command Center
+            </div>
           </div>
         </div>
         <button
