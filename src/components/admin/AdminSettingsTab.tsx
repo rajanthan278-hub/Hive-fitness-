@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Building2, Clock, CreditCard, FileText, Plus, Save, Scale, Shield } from 'lucide-react';
+import { Building2, Clock, CreditCard, FileText, Globe, HelpCircle, Plus, Save, Scale, Shield, Trash2 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import type { PaymentMethodConfig } from '../../types/gym';
 import {
+  CMD_BTN_DANGER,
   CMD_BTN_PRIMARY,
   CMD_BTN_SECONDARY,
   CMD_CARD,
@@ -30,9 +31,26 @@ interface AdminSettingsTabProps {
 const SETTING_FIELDS = [
   'gym_name',
   'gym_tagline',
+  'gym_slogan',
   'gym_phone',
+  'gym_whatsapp',
+  'gym_instagram',
   'gym_email',
   'gym_address',
+  'site_show_about',
+  'site_show_programs',
+  'site_show_health_wellness',
+  'site_show_why_choose',
+  'site_show_faqs',
+  'site_show_contact',
+  'site_show_policies',
+  'site_show_trainers',
+  'site_show_reviews',
+  'site_hero_heading',
+  'site_hero_body',
+  'site_about_title',
+  'site_about_body',
+  'site_faqs_json',
   'gym_open_time',
   'gym_close_time',
   'gym_timezone_offset_minutes',
@@ -52,6 +70,11 @@ const SETTING_FIELDS = [
   'privacy_policy_text',
 ] as const;
 
+interface FaqItem {
+  q: string;
+  a: string;
+}
+
 export function AdminSettingsTab({
   data,
   busy,
@@ -62,6 +85,7 @@ export function AdminSettingsTab({
   requestConfirm,
 }: AdminSettingsTabProps) {
   const [form, setForm] = useState<Record<string, string>>({});
+  const [faqs, setFaqs] = useState<FaqItem[]>([]);
   const [newMethodName, setNewMethodName] = useState('');
   const [newMethodInstructions, setNewMethodInstructions] = useState('');
   const [newMethodVerify, setNewMethodVerify] = useState(true);
@@ -72,18 +96,48 @@ export function AdminSettingsTab({
       next[k] = data.settings[k] ?? '';
     }
     setForm(next);
+    try {
+      const parsed = JSON.parse(data.settings.site_faqs_json || '[]');
+      setFaqs(
+        Array.isArray(parsed)
+          ? parsed.filter((x) => x && typeof x.q === 'string' && typeof x.a === 'string')
+          : []
+      );
+    } catch {
+      setFaqs([]);
+    }
   }, [data.settings]);
 
   const setVal = (key: string, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
+  function updateFaq(idx: number, field: 'q' | 'a', val: string) {
+    setFaqs((prev) => prev.map((item, i) => (i === idx ? { ...item, [field]: val } : item)));
+  }
+
+  function addFaqRow() {
+    setFaqs((prev) => [...prev, { q: '', a: '' }]);
+  }
+
+  function removeFaqRow(idx: number) {
+    setFaqs((prev) => prev.filter((_, i) => i !== idx));
+  }
+
   function handleSaveSettings(e: FormEvent) {
     e.preventDefault();
+    const cleanedFaqs = faqs
+      .map((f) => ({ q: f.q.trim(), a: f.a.trim() }))
+      .filter((f) => f.q.length > 0 && f.a.length > 0);
+    const payload = {
+      ...form,
+      site_faqs_json: JSON.stringify(cleanedFaqs),
+    };
+
     requestConfirm({
-      title: 'Apply Global Gym Settings',
+      title: 'Apply Global Gym & Website Settings',
       message:
-        'Updating gym hours, weight entry submission windows, automation rules, or legal policies will take effect immediately across Member, Staff, and Public portals.',
+        'Updating brand details, public website visibility, gym hours, weight entry windows, or legal policies will take effect immediately across the public website and Member/Staff portals.',
       confirmLabel: 'Save Global Settings',
       tone: 'warning',
       onConfirm: async () => {
@@ -91,9 +145,9 @@ export function AdminSettingsTab({
         try {
           await apiFetch('/api/admin/settings', {
             method: 'PATCH',
-            body: JSON.stringify(form),
+            body: JSON.stringify(payload),
           });
-          onFeedback('ok', 'Global gym settings, weight windows, and policies saved.');
+          onFeedback('ok', 'Global gym settings, website sections, and policies saved.');
           await onRefresh();
           if (onGlobalSettingsUpdated) await onGlobalSettingsUpdated();
         } catch (err) {
@@ -105,7 +159,10 @@ export function AdminSettingsTab({
     });
   }
 
-  async function togglePaymentMethod(pm: PaymentMethodConfig, patch: Partial<{ isActive: boolean; requiresVerification: boolean }>) {
+  async function togglePaymentMethod(
+    pm: PaymentMethodConfig,
+    patch: Partial<{ isActive: boolean; requiresVerification: boolean }>
+  ) {
     setBusy(true);
     try {
       await apiFetch(`/api/admin/payment-methods/${pm.id}`, {
@@ -145,17 +202,37 @@ export function AdminSettingsTab({
     }
   }
 
+  const websiteToggles = [
+    { key: 'site_show_about', label: 'About HIVE FITNESS', desc: 'Show The HIVE Movement section' },
+    { key: 'site_show_programs', label: 'Transformation Programs', desc: 'Show 01–06 goal-based programs' },
+    { key: 'site_show_health_wellness', label: 'Health & Wellness Support', desc: 'Show lifestyle management guide' },
+    { key: 'site_show_why_choose', label: 'Why Choose & Community', desc: 'Show community benefits & pillars' },
+    { key: 'site_show_faqs', label: 'FAQs Section', desc: 'Show expandable club FAQs' },
+    { key: 'site_show_contact', label: 'Contact & Opening Hours', desc: 'Show phone, WhatsApp, Instagram & email' },
+    { key: 'site_show_policies', label: 'Terms & Privacy Links', desc: 'Show Terms & Privacy footer modals' },
+    {
+      key: 'site_show_trainers',
+      label: 'Public Trainer Directory',
+      desc: 'Off until verified trainer staff exist',
+    },
+    {
+      key: 'site_show_reviews',
+      label: 'Public Client Reviews',
+      desc: 'Off until genuine member reviews are published',
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <form onSubmit={handleSaveSettings} className="space-y-6">
-        {/* Branding & Contact */}
+        {/* Branding & Official Contact Channels */}
         <div className={`${CMD_CARD} p-6 space-y-4`}>
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/[0.08]">
             <div className="flex items-center gap-2.5">
               <Building2 className="w-4 h-4 text-[#FF8A00]" />
               <div>
-                <h3 className="text-sm font-semibold text-white">Gym Identity &amp; Contact Information</h3>
-                <p className="text-xs text-slate-400">Displayed on landing pages, headers, and payment receipts</p>
+                <h3 className="text-sm font-semibold text-white">Gym Brand Identity &amp; Contact Channels</h3>
+                <p className="text-xs text-slate-400">Synced live to the public website, login portal, and receipts</p>
               </div>
             </div>
             <button type="submit" disabled={busy} className={CMD_BTN_PRIMARY}>
@@ -165,7 +242,7 @@ export function AdminSettingsTab({
             </button>
           </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <label className={CMD_LABEL}>Gym Brand Name</label>
               <input
@@ -177,44 +254,202 @@ export function AdminSettingsTab({
               />
             </div>
             <div>
-              <label className={CMD_LABEL}>Tagline</label>
+              <label className={CMD_LABEL}>Main Tagline</label>
               <input
                 type="text"
                 value={form.gym_tagline || ''}
                 onChange={(e) => setVal('gym_tagline', e.target.value)}
-                placeholder="Strength · Conditioning · Verified Member Tracking"
+                placeholder="DON'T JUST GET FIT. BECOME UNSTOPPABLE."
                 className={CMD_INPUT}
               />
             </div>
             <div>
-              <label className={CMD_LABEL}>Support Phone</label>
+              <label className={CMD_LABEL}>Brand Slogan</label>
               <input
                 type="text"
-                value={form.gym_phone || ''}
-                onChange={(e) => setVal('gym_phone', e.target.value)}
-                placeholder="+91 98765 43210"
+                value={form.gym_slogan || ''}
+                onChange={(e) => setVal('gym_slogan', e.target.value)}
+                placeholder="BUILT BY DISCIPLINE. UNITED BY FITNESS."
                 className={CMD_INPUT}
               />
             </div>
             <div>
-              <label className={CMD_LABEL}>Support Email</label>
-              <input
-                type="email"
-                value={form.gym_email || ''}
-                onChange={(e) => setVal('gym_email', e.target.value)}
-                placeholder="support@hivefitness.in"
-                className={CMD_INPUT}
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className={CMD_LABEL}>Club Address</label>
+              <label className={CMD_LABEL}>Club Location / Address</label>
               <input
                 type="text"
                 value={form.gym_address || ''}
                 onChange={(e) => setVal('gym_address', e.target.value)}
-                placeholder="Street, City, PIN"
+                placeholder="HIVE FITNESS Training Floor"
                 className={CMD_INPUT}
               />
+            </div>
+            <div>
+              <label className={CMD_LABEL}>Phone Number</label>
+              <input
+                type="text"
+                value={form.gym_phone || ''}
+                onChange={(e) => setVal('gym_phone', e.target.value)}
+                placeholder="9361370780"
+                className={CMD_INPUT}
+              />
+            </div>
+            <div>
+              <label className={CMD_LABEL}>WhatsApp Number</label>
+              <input
+                type="text"
+                value={form.gym_whatsapp || ''}
+                onChange={(e) => setVal('gym_whatsapp', e.target.value)}
+                placeholder="9361370780"
+                className={CMD_INPUT}
+              />
+            </div>
+            <div>
+              <label className={CMD_LABEL}>Instagram Handle</label>
+              <input
+                type="text"
+                value={form.gym_instagram || ''}
+                onChange={(e) => setVal('gym_instagram', e.target.value)}
+                placeholder="@_hivefit"
+                className={CMD_INPUT}
+              />
+            </div>
+            <div>
+              <label className={CMD_LABEL}>Contact Email</label>
+              <input
+                type="email"
+                value={form.gym_email || ''}
+                onChange={(e) => setVal('gym_email', e.target.value)}
+                placeholder="hivefitnesscenter@gmail.com"
+                className={CMD_INPUT}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Public Website Section Visibility & Content */}
+        <div className={`${CMD_CARD} p-6 space-y-5`}>
+          <div className="flex items-center gap-2.5 pb-3 border-b border-white/[0.08]">
+            <Globe className="w-4 h-4 text-[#FF8A00]" />
+            <div>
+              <h3 className="text-sm font-semibold text-white">Public Website Sections &amp; Verification Controls</h3>
+              <p className="text-xs text-slate-400">
+                Enable or hide website sections anytime. Trainers and Client Reviews stay hidden until enabled with verified database entries.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {websiteToggles.map((tog) => {
+              const checked = (form[tog.key] ?? 'false') === 'true';
+              return (
+                <label
+                  key={tog.key}
+                  className={`${CMD_SUBCARD} p-3.5 flex items-start justify-between gap-3 cursor-pointer`}
+                >
+                  <div>
+                    <div className="text-xs font-semibold text-white">{tog.label}</div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">{tog.desc}</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => setVal(tog.key, e.target.checked ? 'true' : 'false')}
+                    className="mt-0.5 w-4 h-4 accent-[#FF8A00] cursor-pointer"
+                  />
+                </label>
+              );
+            })}
+          </div>
+
+          <div className="grid lg:grid-cols-2 gap-4 pt-2 border-t border-white/[0.06]">
+            <div className="space-y-3">
+              <div>
+                <label className={CMD_LABEL}>Hero Section Headline</label>
+                <input
+                  type="text"
+                  value={form.site_hero_heading || ''}
+                  onChange={(e) => setVal('site_hero_heading', e.target.value)}
+                  className={CMD_INPUT}
+                />
+              </div>
+              <div>
+                <label className={CMD_LABEL}>Hero Section Description</label>
+                <textarea
+                  rows={3}
+                  value={form.site_hero_body || ''}
+                  onChange={(e) => setVal('site_hero_body', e.target.value)}
+                  className={CMD_INPUT}
+                />
+              </div>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className={CMD_LABEL}>About Section Heading</label>
+                <input
+                  type="text"
+                  value={form.site_about_title || ''}
+                  onChange={(e) => setVal('site_about_title', e.target.value)}
+                  className={CMD_INPUT}
+                />
+              </div>
+              <div>
+                <label className={CMD_LABEL}>About Section Story</label>
+                <textarea
+                  rows={3}
+                  value={form.site_about_body || ''}
+                  onChange={(e) => setVal('site_about_body', e.target.value)}
+                  className={CMD_INPUT}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Manageable Public FAQs */}
+          <div className="pt-3 border-t border-white/[0.06] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <HelpCircle className="w-4 h-4 text-[#FF8A00]" />
+                <span className="text-xs font-semibold text-white">Public Website FAQs ({faqs.length})</span>
+              </div>
+              <button type="button" onClick={addFaqRow} className={CMD_BTN_SECONDARY}>
+                <span className="inline-flex items-center gap-1">
+                  <Plus className="w-3.5 h-3.5" /> Add FAQ
+                </span>
+              </button>
+            </div>
+            <div className="space-y-2.5">
+              {faqs.map((faq, idx) => (
+                <div key={idx} className={`${CMD_SUBCARD} p-3 grid md:grid-cols-12 gap-2.5 items-start`}>
+                  <div className="md:col-span-5">
+                    <input
+                      type="text"
+                      value={faq.q}
+                      onChange={(e) => updateFaq(idx, 'q', e.target.value)}
+                      placeholder="Question..."
+                      className={CMD_INPUT}
+                    />
+                  </div>
+                  <div className="md:col-span-6">
+                    <input
+                      type="text"
+                      value={faq.a}
+                      onChange={(e) => updateFaq(idx, 'a', e.target.value)}
+                      placeholder="Answer..."
+                      className={CMD_INPUT}
+                    />
+                  </div>
+                  <div className="md:col-span-1 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => removeFaqRow(idx)}
+                      className={CMD_BTN_DANGER}
+                      title="Delete FAQ"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -286,8 +521,8 @@ export function AdminSettingsTab({
               },
               {
                 key: 'auto_review_publish',
-                label: 'Auto-Publish Member Reviews',
-                desc: 'Show client-submitted reviews in Admin Reviews immediately',
+                label: 'Auto-Approve Verified Reviews',
+                desc: 'Mark member submissions published in Admin Reviews',
               },
             ].map((tog) => {
               const checked = (form[tog.key] || 'true') === 'true';
@@ -362,7 +597,7 @@ export function AdminSettingsTab({
             <FileText className="w-4 h-4 text-[#FF8A00]" />
             <div>
               <h3 className="text-sm font-semibold text-white">Terms &amp; Conditions and Privacy Policy</h3>
-              <p className="text-xs text-slate-400">Club policies displayed during client onboarding and registration</p>
+              <p className="text-xs text-slate-400">Club policies displayed on the public website and client onboarding</p>
             </div>
           </div>
 

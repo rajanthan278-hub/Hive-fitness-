@@ -9,12 +9,33 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { OfflineIndicator } from './components/PWAControls';
 import type { AuthUser, MembershipPlan, PaymentMethodConfig } from './types/gym';
 
+export interface PublicTrainer {
+  id: number;
+  staff_code: string;
+  name: string;
+  role_title: string;
+  responsibilities: string;
+}
+
+export interface PublicReview {
+  id: number;
+  review_date: string;
+  overall_rating: number;
+  cleanliness_rating: number;
+  trainer_rating: number;
+  equipment_rating: number;
+  written_review: string;
+  full_name: string;
+}
+
 interface BootstrapData {
   adminExists: boolean;
   envAdminConfigured: boolean;
   plans: MembershipPlan[];
   paymentMethods: PaymentMethodConfig[];
   settings: Record<string, string>;
+  publicTrainers?: PublicTrainer[];
+  publicReviews?: PublicReview[];
   serverDate: string;
 }
 
@@ -48,7 +69,7 @@ export default function App() {
   let content = null;
   if (!bootstrap) {
     content = (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-600">
+      <div className="min-h-screen bg-[#050811] flex items-center justify-center text-sm text-slate-300">
         Initializing HIVE FITNESS...
       </div>
     );
@@ -93,18 +114,9 @@ export default function App() {
   } else {
     content = (
       <LandingPage
-        plans={bootstrap.plans}
-        gymHours={{
-          open: bootstrap.settings.gym_open_time || '05:30',
-          close: bootstrap.settings.gym_close_time || '22:30',
-        }}
-        gymBrand={{
-          name: bootstrap.settings.gym_name || 'HIVE FITNESS',
-          tagline: bootstrap.settings.gym_tagline || '',
-          phone: bootstrap.settings.gym_phone || '',
-          email: bootstrap.settings.gym_email || '',
-          address: bootstrap.settings.gym_address || '',
-        }}
+        settings={bootstrap.settings}
+        publicTrainers={bootstrap.publicTrainers || []}
+        publicReviews={bootstrap.publicReviews || []}
         onOpenPortal={(mode = 'login') => {
           setAuthInitialMode(mode);
           setView('auth');

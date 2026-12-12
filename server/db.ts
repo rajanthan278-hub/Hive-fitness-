@@ -622,12 +622,60 @@ export function initDatabase(): void {
     insertPm.run('Bank Transfer (NEFT/IMPS)', 'Transfer to gym bank account; Admin verifies transaction reference.', 1, 1);
   }
 
+  const defaultFaqs = JSON.stringify([
+    {
+      q: 'How do I join HIVE FITNESS and activate my membership?',
+      a: 'Register with your personal details, accept the club rules, complete your initial health disclosure, and choose your preferred membership plan inside the Member Portal. Your permanent Member ID is generated as soon as payment is verified.',
+    },
+    {
+      q: 'What are the official gym opening hours?',
+      a: 'HIVE FITNESS operates daily with server-verified check-in hours configured by management (default 05:30 AM to 10:30 PM).',
+    },
+    {
+      q: 'How does the daily four-entry weight tracking system work?',
+      a: 'Active members can log Morning IN (Pre-Workout), Morning OUT (Post-Workout), Evening IN (Pre-Workout), and Evening OUT (Post-Workout) weights inside their portal during active submission windows.',
+    },
+    {
+      q: 'Can beginners or women looking for lifestyle transformation join?',
+      a: 'Yes. We offer structured workouts, weight loss and fat loss support, muscle building guidance, and dedicated support for women’s strength and metabolic wellness.',
+    },
+    {
+      q: 'Can I pause or freeze my membership while travelling?',
+      a: 'Quarterly, Half-Yearly, and Yearly plans include freeze allowances subject to Admin approval directly from your Member Portal.',
+    },
+  ]);
+
   const settingsDefaults: Array<[string, string]> = [
     ['gym_name', 'HIVE FITNESS'],
-    ['gym_tagline', 'Strength · Conditioning · Verified Member Tracking'],
-    ['gym_phone', '+91 98400 00000'],
-    ['gym_email', 'support@hivefitness.local'],
-    ['gym_address', 'HIVE Performance Center, Main Fitness Floor'],
+    ['gym_tagline', "DON'T JUST GET FIT. BECOME UNSTOPPABLE."],
+    ['gym_slogan', 'BUILT BY DISCIPLINE. UNITED BY FITNESS.'],
+    ['gym_phone', '9361370780'],
+    ['gym_whatsapp', '9361370780'],
+    ['gym_instagram', '@_hivefit'],
+    ['gym_email', 'hivefitnesscenter@gmail.com'],
+    ['gym_address', 'HIVE FITNESS Training Floor'],
+    ['site_show_about', 'true'],
+    ['site_show_programs', 'true'],
+    ['site_show_health_wellness', 'true'],
+    ['site_show_facilities', 'true'],
+    ['site_show_plans', 'true'],
+    ['site_show_why_choose', 'true'],
+    ['site_show_faqs', 'true'],
+    ['site_show_contact', 'true'],
+    ['site_show_policies', 'true'],
+    ['site_show_trainers', 'false'],
+    ['site_show_reviews', 'false'],
+    ['site_hero_heading', 'YOUR FITNESS. YOUR RULES. YOUR TRANSFORMATION.'],
+    [
+      'site_hero_body',
+      "Welcome to HIVE FITNESS – where your journey towards a stronger body, healthier lifestyle, and greater confidence begins. We believe fitness is more than just exercise. It's about building discipline, developing healthy habits, and becoming the best version of yourself.",
+    ],
+    ['site_about_title', 'THE HIVE MOVEMENT'],
+    [
+      'site_about_body',
+      'We are building a fitness community that inspires people to transform their bodies and improve their lifestyles. Whether your goal is weight loss, fat loss, muscle building, or better health, we help you move towards your goals with consistency and dedication.',
+    ],
+    ['site_faqs_json', defaultFaqs],
     ['auto_activate_verified_payment', 'true'],
     ['expiry_reminder_enabled', 'true'],
     ['auto_review_publish', 'true'],
@@ -660,6 +708,13 @@ export function initDatabase(): void {
   for (const [k, v] of settingsDefaults) {
     insertSetting.run(k, v);
   }
+
+  // Upgrade untouched placeholder brand/contact defaults on existing databases cleanly
+  db.prepare("UPDATE gym_settings SET setting_value = ? WHERE setting_key = 'gym_tagline' AND setting_value = 'Strength · Conditioning · Verified Member Tracking'").run(
+    "DON'T JUST GET FIT. BECOME UNSTOPPABLE."
+  );
+  db.prepare("UPDATE gym_settings SET setting_value = '9361370780' WHERE setting_key = 'gym_phone' AND setting_value = '+91 98400 00000'").run();
+  db.prepare("UPDATE gym_settings SET setting_value = 'hivefitnesscenter@gmail.com' WHERE setting_key = 'gym_email' AND setting_value = 'support@hivefitness.local'").run();
 }
 
 export function nextSequentialCode(seqKey: 'MEMBER' | 'STAFF' | 'ADMIN' | 'RECEIPT'): string {

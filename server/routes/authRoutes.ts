@@ -56,12 +56,39 @@ authRouter.get('/bootstrap-status', (_req, res) => {
   const settingsRows = db.prepare('SELECT setting_key, setting_value FROM gym_settings').all() as Array<{ setting_key: string; setting_value: string }>;
   const settings = Object.fromEntries(settingsRows.map((r) => [r.setting_key, r.setting_value]));
 
+  const showTrainers = settings.site_show_trainers === 'true';
+  const showReviews = settings.site_show_reviews === 'true';
+
+  const publicTrainers = showTrainers
+    ? db
+        .prepare(
+          'SELECT id, staff_code, name, role_title, responsibilities FROM staff_accounts WHERE is_active = 1 AND can_trainer_duties = 1 ORDER BY id ASC'
+        )
+        .all()
+    : [];
+
+  const publicReviews = showReviews
+    ? db
+        .prepare(`
+          SELECT r.id, r.review_date, r.overall_rating, r.cleanliness_rating, r.trainer_rating, r.equipment_rating,
+                 r.written_review, m.full_name
+          FROM member_reviews r
+          JOIN member_accounts m ON m.id = r.member_id
+          WHERE r.is_public = 1 AND r.status IN ('PUBLISHED', 'REVIEWED')
+          ORDER BY r.id DESC
+          LIMIT 12
+        `)
+        .all()
+    : [];
+
   res.json({
     adminExists: adminCount.c > 0,
     envAdminConfigured: isEnvAdminConfigured(),
     plans,
     paymentMethods,
     settings,
+    publicTrainers,
+    publicReviews,
     serverDate: serverTodayDate(),
   });
 });

@@ -1558,12 +1558,43 @@ adminRouter.patch('/settings', (req, res, next) => {
       return;
     }
   }
+  if (typeof updates.site_faqs_json === 'string' && updates.site_faqs_json.trim()) {
+    try {
+      const parsed = JSON.parse(updates.site_faqs_json);
+      if (!Array.isArray(parsed)) {
+        res.status(400).json({ error: 'FAQs must be a valid JSON list.' });
+        return;
+      }
+    } catch {
+      res.status(400).json({ error: 'FAQs JSON format is invalid.' });
+      return;
+    }
+  }
   const allowed = [
     'gym_name',
     'gym_tagline',
+    'gym_slogan',
     'gym_phone',
+    'gym_whatsapp',
+    'gym_instagram',
     'gym_email',
     'gym_address',
+    'site_show_about',
+    'site_show_programs',
+    'site_show_health_wellness',
+    'site_show_facilities',
+    'site_show_plans',
+    'site_show_why_choose',
+    'site_show_faqs',
+    'site_show_contact',
+    'site_show_policies',
+    'site_show_trainers',
+    'site_show_reviews',
+    'site_hero_heading',
+    'site_hero_body',
+    'site_about_title',
+    'site_about_body',
+    'site_faqs_json',
     'auto_activate_verified_payment',
     'expiry_reminder_enabled',
     'auto_review_publish',
@@ -1596,7 +1627,7 @@ adminRouter.patch('/settings', (req, res, next) => {
     userName: req.authUser!.name,
     userIdCode: req.authUser!.code,
     userRole: 'ADMIN',
-    actionPerformed: 'Admin updated global gym settings, policies, and operating rules',
+    actionPerformed: 'Admin updated global gym settings, website sections, and operating rules',
     relatedRecordId: 'SETTINGS',
   });
   res.json({ ok: true });
