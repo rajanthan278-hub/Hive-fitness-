@@ -1580,6 +1580,7 @@ adminRouter.patch('/settings', (req, res, next) => {
     'gym_email',
     'gym_address',
     'site_show_about',
+    'site_show_mission_vision',
     'site_show_programs',
     'site_show_health_wellness',
     'site_show_facilities',

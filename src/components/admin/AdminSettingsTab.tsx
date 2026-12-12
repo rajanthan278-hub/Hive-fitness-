@@ -38,6 +38,7 @@ const SETTING_FIELDS = [
   'gym_email',
   'gym_address',
   'site_show_about',
+  'site_show_mission_vision',
   'site_show_programs',
   'site_show_health_wellness',
   'site_show_why_choose',
@@ -204,22 +205,12 @@ export function AdminSettingsTab({
 
   const websiteToggles = [
     { key: 'site_show_about', label: 'About HIVE FITNESS', desc: 'Show The HIVE Movement section' },
-    { key: 'site_show_programs', label: 'Transformation Programs', desc: 'Show 01–06 goal-based programs' },
-    { key: 'site_show_health_wellness', label: 'Health & Wellness Support', desc: 'Show lifestyle management guide' },
-    { key: 'site_show_why_choose', label: 'Why Choose & Community', desc: 'Show community benefits & pillars' },
-    { key: 'site_show_faqs', label: 'FAQs Section', desc: 'Show expandable club FAQs' },
-    { key: 'site_show_contact', label: 'Contact & Opening Hours', desc: 'Show phone, WhatsApp, Instagram & email' },
-    { key: 'site_show_policies', label: 'Terms & Privacy Links', desc: 'Show Terms & Privacy footer modals' },
-    {
-      key: 'site_show_trainers',
-      label: 'Public Trainer Directory',
-      desc: 'Off until verified trainer staff exist',
-    },
-    {
-      key: 'site_show_reviews',
-      label: 'Public Client Reviews',
-      desc: 'Off until genuine member reviews are published',
-    },
+    { key: 'site_show_mission_vision', label: 'Our Mission & Vision', desc: 'Show brand mission and vision cards' },
+    { key: 'site_show_programs', label: 'Fitness Goals', desc: 'Show 01–06 core fitness goals' },
+    { key: 'site_show_health_wellness', label: 'Health & Wellness', desc: 'Show active lifestyle support guide' },
+    { key: 'site_show_why_choose', label: 'Why Choose HIVE FITNESS?', desc: 'Show core brand values & launch community' },
+    { key: 'site_show_faqs', label: 'Frequently Asked Questions', desc: 'Show expandable pre-launch FAQs' },
+    { key: 'site_show_contact', label: 'Contact Us', desc: 'Show phone, WhatsApp, Instagram & email' },
   ];
 
   return (

@@ -42,8 +42,14 @@ interface BootstrapData {
 export default function App() {
   const [bootstrap, setBootstrap] = useState<BootstrapData | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [view, setView] = useState<'landing' | 'auth'>('landing');
-  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('login');
+  const initialPortalParam =
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('portal') : null;
+  const [view, setView] = useState<'landing' | 'auth'>(
+    initialPortalParam === 'login' || initialPortalParam === 'register' ? 'auth' : 'landing'
+  );
+  const [authInitialMode] = useState<'login' | 'register'>(
+    initialPortalParam === 'register' ? 'register' : 'login'
+  );
 
   const loadBootstrap = useCallback(async () => {
     const res = await apiFetch<BootstrapData>('/api/auth/bootstrap-status');
@@ -112,17 +118,7 @@ export default function App() {
       />
     );
   } else {
-    content = (
-      <LandingPage
-        settings={bootstrap.settings}
-        publicTrainers={bootstrap.publicTrainers || []}
-        publicReviews={bootstrap.publicReviews || []}
-        onOpenPortal={(mode = 'login') => {
-          setAuthInitialMode(mode);
-          setView('auth');
-        }}
-      />
-    );
+    content = <LandingPage settings={bootstrap.settings} />;
   }
 
   return (

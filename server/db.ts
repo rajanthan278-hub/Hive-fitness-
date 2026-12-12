@@ -622,7 +622,7 @@ export function initDatabase(): void {
     insertPm.run('Bank Transfer (NEFT/IMPS)', 'Transfer to gym bank account; Admin verifies transaction reference.', 1, 1);
   }
 
-  const defaultFaqs = JSON.stringify([
+  const oldDefaultFaqs = JSON.stringify([
     {
       q: 'How do I join HIVE FITNESS and activate my membership?',
       a: 'Register with your personal details, accept the club rules, complete your initial health disclosure, and choose your preferred membership plan inside the Member Portal. Your permanent Member ID is generated as soon as payment is verified.',
@@ -645,6 +645,36 @@ export function initDatabase(): void {
     },
   ]);
 
+  const defaultFaqs = JSON.stringify([
+    {
+      q: 'Has HIVE FITNESS started operations yet?',
+      a: 'HIVE FITNESS is currently in our initial brand launch stage and has not begun active operations yet. Follow @_hivefit on Instagram or message us on WhatsApp for launch announcements.',
+    },
+    {
+      q: 'What fitness goals will HIVE FITNESS focus on?',
+      a: 'We are building our brand around sustainable weight loss, body transformation, strength development, metabolic stamina, women’s wellness, and everyday lifestyle discipline.',
+    },
+    {
+      q: 'Are memberships or pricing available right now?',
+      a: 'Membership plans and pricing are not open during our pre-launch stage. We will announce details transparently once we are ready to begin.',
+    },
+    {
+      q: 'How can I contact HIVE FITNESS or stay updated?',
+      a: 'You can reach us directly by phone or WhatsApp at 9361370780, follow @_hivefit on Instagram, or email hivefitnesscenter@gmail.com.',
+    },
+  ]);
+
+  const oldHeroHeading = 'YOUR FITNESS. YOUR RULES. YOUR TRANSFORMATION.';
+  const newHeroHeading = 'YOUR FITNESS. YOUR DISCIPLINE. YOUR NEW BEGINNING.';
+  const oldHeroBody =
+    "Welcome to HIVE FITNESS – where your journey towards a stronger body, healthier lifestyle, and greater confidence begins. We believe fitness is more than just exercise. It's about building discipline, developing healthy habits, and becoming the best version of yourself.";
+  const newHeroBody =
+    'Welcome to HIVE FITNESS — a new fitness brand preparing to launch. Built around discipline, realistic habits, and sustainable weight management, we are shaping a supportive path toward a stronger body and healthier lifestyle.';
+  const oldAboutBody =
+    'We are building a fitness community that inspires people to transform their bodies and improve their lifestyles. Whether your goal is weight loss, fat loss, muscle building, or better health, we help you move towards your goals with consistency and dedication.';
+  const newAboutBody =
+    'HIVE FITNESS is a newly launching fitness brand created to inspire consistency, purposeful movement, and healthier daily living. As we prepare to begin our operations, our focus is clear: to build an honest, encouraging community centered on weight loss support, strength, and sustainable lifestyle habits.';
+
   const settingsDefaults: Array<[string, string]> = [
     ['gym_name', 'HIVE FITNESS'],
     ['gym_tagline', "DON'T JUST GET FIT. BECOME UNSTOPPABLE."],
@@ -653,28 +683,23 @@ export function initDatabase(): void {
     ['gym_whatsapp', '9361370780'],
     ['gym_instagram', '@_hivefit'],
     ['gym_email', 'hivefitnesscenter@gmail.com'],
-    ['gym_address', 'HIVE FITNESS Training Floor'],
+    ['gym_address', 'Initial Brand Launch'],
     ['site_show_about', 'true'],
+    ['site_show_mission_vision', 'true'],
     ['site_show_programs', 'true'],
     ['site_show_health_wellness', 'true'],
-    ['site_show_facilities', 'true'],
-    ['site_show_plans', 'true'],
+    ['site_show_facilities', 'false'],
+    ['site_show_plans', 'false'],
     ['site_show_why_choose', 'true'],
     ['site_show_faqs', 'true'],
     ['site_show_contact', 'true'],
-    ['site_show_policies', 'true'],
+    ['site_show_policies', 'false'],
     ['site_show_trainers', 'false'],
     ['site_show_reviews', 'false'],
-    ['site_hero_heading', 'YOUR FITNESS. YOUR RULES. YOUR TRANSFORMATION.'],
-    [
-      'site_hero_body',
-      "Welcome to HIVE FITNESS – where your journey towards a stronger body, healthier lifestyle, and greater confidence begins. We believe fitness is more than just exercise. It's about building discipline, developing healthy habits, and becoming the best version of yourself.",
-    ],
+    ['site_hero_heading', newHeroHeading],
+    ['site_hero_body', newHeroBody],
     ['site_about_title', 'THE HIVE MOVEMENT'],
-    [
-      'site_about_body',
-      'We are building a fitness community that inspires people to transform their bodies and improve their lifestyles. Whether your goal is weight loss, fat loss, muscle building, or better health, we help you move towards your goals with consistency and dedication.',
-    ],
+    ['site_about_body', newAboutBody],
     ['site_faqs_json', defaultFaqs],
     ['auto_activate_verified_payment', 'true'],
     ['expiry_reminder_enabled', 'true'],
@@ -709,12 +734,17 @@ export function initDatabase(): void {
     insertSetting.run(k, v);
   }
 
-  // Upgrade untouched placeholder brand/contact defaults on existing databases cleanly
+  // Upgrade untouched placeholder brand/contact/launch defaults on existing databases cleanly
   db.prepare("UPDATE gym_settings SET setting_value = ? WHERE setting_key = 'gym_tagline' AND setting_value = 'Strength · Conditioning · Verified Member Tracking'").run(
     "DON'T JUST GET FIT. BECOME UNSTOPPABLE."
   );
   db.prepare("UPDATE gym_settings SET setting_value = '9361370780' WHERE setting_key = 'gym_phone' AND setting_value = '+91 98400 00000'").run();
   db.prepare("UPDATE gym_settings SET setting_value = 'hivefitnesscenter@gmail.com' WHERE setting_key = 'gym_email' AND setting_value = 'support@hivefitness.local'").run();
+  db.prepare("UPDATE gym_settings SET setting_value = ? WHERE setting_key = 'site_faqs_json' AND setting_value = ?").run(defaultFaqs, oldDefaultFaqs);
+  db.prepare("UPDATE gym_settings SET setting_value = ? WHERE setting_key = 'site_hero_heading' AND setting_value = ?").run(newHeroHeading, oldHeroHeading);
+  db.prepare("UPDATE gym_settings SET setting_value = ? WHERE setting_key = 'site_hero_body' AND setting_value = ?").run(newHeroBody, oldHeroBody);
+  db.prepare("UPDATE gym_settings SET setting_value = ? WHERE setting_key = 'site_about_body' AND setting_value = ?").run(newAboutBody, oldAboutBody);
+  db.prepare("UPDATE gym_settings SET setting_value = 'Initial Brand Launch' WHERE setting_key = 'gym_address' AND setting_value = 'HIVE FITNESS Training Floor'").run();
 }
 
 export function nextSequentialCode(seqKey: 'MEMBER' | 'STAFF' | 'ADMIN' | 'RECEIPT'): string {
